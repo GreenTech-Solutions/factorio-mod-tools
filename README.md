@@ -165,6 +165,31 @@ with `--extends release/config.cjs`. It releases from `main` or `master`, whiche
 `BREAKING CHANGE:` footer goes to Major Features; a commit without a type (a merge commit) gets no line. `FACTORIO_TOKEN` is
 a mod portal API key with the upload permission.
 
+### Hand-written notes and the mod list
+
+A mod that keeps a `release-notes.txt` next to `changelog.txt` (even an empty one) gets two more things from the
+release ([`release/notes.cjs`](release/notes.cjs)):
+
+- the categories and entries in the file become the notes of the release instead of the commit subjects; an empty file,
+  or one of only `#` comment lines, falls back to the commit subjects, so a release never goes out without notes;
+- categories for the mod list follow: every dependency of `info.json` whose kind changed since the last release, one
+  mod a line under its mod portal title, under `Mods required`, `Mods recommended`, `Mods optional`,
+  `Mods incompatible` or `Mods removed`, with `(new)` or `(was optional)` and so on. A hidden optional dependency
+  `(?)` counts as not listed.
+
+The release commit empties the file back to its comment lines. The file holds what `changelog.txt` holds under a
+`Version:` line, and the check tests its format too:
+
+```text
+# Notes of the next release; lines that start with # are comments.
+  Features:
+    - Startup setting Route length: space routes are 75% as long on Easy.
+  Bugfixes:
+    - Optical fibre can be crafted by hand again.
+```
+
+`node release/notes.cjs mods <old info.json> <new info.json>` prints the mod list categories between two versions.
+
 ## Locally
 
 ```bash

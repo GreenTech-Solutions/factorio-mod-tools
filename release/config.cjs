@@ -2,6 +2,7 @@
 // Conventional commits pick the version and fill changelog.txt in the format the game parses; semantic-release-factorio
 // sets info.json, zips the mod and uploads it to the mod portal; the zip is also attached to the GitHub release.
 // The repository comes from the git remote, the branch from `branches`: the first one that exists on the remote.
+// A mod with a release-notes.txt gets its hand-written notes and the changes of its mod list instead (release/notes.cjs).
 
 const types = [
   ["info", "Info", "patch"],
@@ -36,7 +37,8 @@ module.exports = {
       },
     ],
     [
-      "@semantic-release/release-notes-generator",
+      // wraps @semantic-release/release-notes-generator, which gets these options
+      `${__dirname}/notes.cjs`,
       {
         preset: "conventionalcommits",
         writerOpts: {
@@ -66,7 +68,7 @@ module.exports = {
     [
       "@semantic-release/git",
       {
-        assets: ["changelog.txt", "info.json"],
+        assets: ["changelog.txt", "info.json", "release-notes.txt"],
       },
     ],
   ],
