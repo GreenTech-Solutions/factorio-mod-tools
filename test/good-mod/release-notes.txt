@@ -1,0 +1,3 @@
+# Notes of the next release; lines that start with # are comments.
+  Features:
+    - A feature of the good mod.

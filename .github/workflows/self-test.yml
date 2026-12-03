@@ -116,6 +116,8 @@ jobs:
         run: |
           ../../node_modules/.bin/semantic-release --dry-run --no-ci --extends "$GITHUB_WORKSPACE/release/config.cjs" 2>&1 | tee release.log || true
           for plugin in semantic-release-factorio @semantic-release/github @semantic-release/git \
-            @semantic-release/commit-analyzer @semantic-release/release-notes-generator; do
+            @semantic-release/commit-analyzer "$GITHUB_WORKSPACE/release/notes.cjs"; do
             grep -q "from \"$plugin\"" release.log || { echo "::error::plugin $plugin did not load"; exit 1; }
           done
+      - name: Unit test of release/notes.cjs
+        run: node --test release/notes.test.cjs
