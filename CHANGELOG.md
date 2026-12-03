@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.5.0](https://github.com/GreenTech-Solutions/factorio-mod-tools/compare/v1.4.0...v1.5.0) (2026-12-03)
+
+
+### Features
+
+* **check:** release-notes.txt, if a mod keeps one, has the changelog format of a release body ([18f652a](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/18f652afd22a64c58d022939be64bc88678e019f))
+* **release:** a mod with release-notes.txt releases its hand-written notes and the changes of its mod list under portal titles ([834b833](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/834b833cb7fec8363545d6b2e238607f255a72ba))
+* **release:** hand-written release notes and the mod list changes ([ea8f8aa](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/ea8f8aaab583a8bf0c75634457f166604fa615de))
+
 ## [1.4.0](https://github.com/GreenTech-Solutions/factorio-mod-tools/compare/v1.3.0...v1.4.0) (2026-11-23)
 
 
