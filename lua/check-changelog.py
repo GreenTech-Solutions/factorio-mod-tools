@@ -6,6 +6,9 @@ Factorio drops a changelog it cannot parse without a word in the log, and the in
 https://lua-api.factorio.com/latest/auxiliary/changelog-format.html
 
   lua/check-changelog.py [changelog.txt]    default: changelog.txt in the current directory
+  lua/check-changelog.py --notes release-notes.txt
+                                            the notes of the next release (release/notes.cjs): categories and entries
+                                            without the Version line, lines that start with # are comments
 
 Prints file:line: level: message and exits 1 on any problem. "error" breaks parsing (a missing separator before the
 first version and a repeated version are confirmed in game: the button stays grey); "style" is what the format page
@@ -121,9 +124,24 @@ def check(text):
     return problems
 
 
+def check_notes(text):
+    """The notes file as the release puts it under a Version line; comment lines stay as empty lines, so the line
+    numbers hold."""
+    lines = text.replace("\r\n", "\n").split("\n")
+    body = "\n".join("" if line.startswith("#") else line for line in lines)
+    header = [SEPARATOR, "Version: 0.0.1", "Date: next release"]
+    return [(number - len(header), level, message)
+            for number, level, message in check("\n".join(header) + "\n" + body)]
+
+
 def main():
-    path = Path(sys.argv[1] if len(sys.argv) > 1 else "changelog.txt")
-    problems = check(path.read_bytes().decode("utf-8"))
+    args = sys.argv[1:]
+    notes = bool(args) and args[0] == "--notes"
+    if notes:
+        args = args[1:]
+    path = Path(args[0] if args else "changelog.txt")
+    text = path.read_bytes().decode("utf-8")
+    problems = check_notes(text) if notes else check(text)
     for number, level, message in problems:
         print(f"{path}:{number}: {level}: {message}")
     errors = sum(1 for _, level, _ in problems if level == "error")
