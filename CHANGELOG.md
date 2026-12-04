@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.0](https://github.com/GreenTech-Solutions/factorio-mod-tools/compare/v1.5.0...v1.6.0) (2026-12-04)
+
+
+### Features
+
+* changelog fragments, their check and the notes action ([4396c9d](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/4396c9dde0b4e4440248e9f7f70e36276f7c3bbf))
+
 ## [1.5.0](https://github.com/GreenTech-Solutions/factorio-mod-tools/compare/v1.4.0...v1.5.0) (2026-12-03)
 
 
