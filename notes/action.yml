@@ -1,0 +1,162 @@
+name: Factorio changelog fragments
+description: Check changelog fragments on pull requests and preview release notes on release pull requests
+inputs:
+  mode:
+    description: check fragments or preview release notes
+    required: true
+  github-token:
+    description: "Token with pull-requests: write permission, required for preview mode"
+    required: false
+  load-workflow:
+    description: Load workflow filename used to find runs for the previewed commit
+    required: false
+    default: load.yml
+  skip-label:
+    description: Label that skips the changelog fragment requirement
+    required: false
+    default: no-notes
+runs:
+  using: composite
+  steps:
+    - name: Skip events other than pull_request
+      if: github.event_name != 'pull_request'
+      shell: bash
+      run: echo "::notice::Changelog notes action only runs on pull_request events."
+
+    - name: Validate mode
+      if: github.event_name == 'pull_request'
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+      run: |
+        set -euo pipefail
+        if [[ "$MODE" != check && "$MODE" != preview ]]; then
+          echo "::error::mode must be check or preview"
+          exit 1
+        fi
+
+    - name: Set up Node.js
+      if: github.event_name == 'pull_request'
+      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      with:
+        node-version: 24
+
+    - name: Skip when the no-notes label is present
+      if: >-
+        github.event_name == 'pull_request' && inputs.mode == 'check'
+        && contains(github.event.pull_request.labels.*.name, inputs.skip-label)
+      shell: bash
+      env:
+        SKIP_LABEL: ${{ inputs.skip-label }}
+      run: echo "::notice::The '${SKIP_LABEL}' label skips the changelog fragment check."
+
+    - name: Skip reverse merges from main or master
+      if: >-
+        github.event_name == 'pull_request' && inputs.mode == 'check'
+        && github.event.pull_request.head.repo.full_name == github.event.pull_request.base.repo.full_name
+        && (github.event.pull_request.head.ref == 'main' || github.event.pull_request.head.ref == 'master')
+      shell: bash
+      run: echo "::notice::Reverse merges from main or master already released their changelog fragments."
+
+    - name: Check fragments
+      if: >-
+        github.event_name == 'pull_request' && inputs.mode == 'check'
+        && !contains(github.event.pull_request.labels.*.name, inputs.skip-label)
+        && !(github.event.pull_request.head.repo.full_name == github.event.pull_request.base.repo.full_name
+        && (github.event.pull_request.head.ref == 'main' || github.event.pull_request.head.ref == 'master'))
+      shell: bash
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        SKIP_LABEL: ${{ inputs.skip-label }}
+      run: |
+        set -euo pipefail
+        notes="$GITHUB_ACTION_PATH/../release/notes.cjs"
+        if [ -d changes ] && ! node "$notes" fragments changes; then
+          echo "::error::Fix the changes/ fragment errors above, or add the '${SKIP_LABEL}' label."
+          exit 1
+        fi
+        if ! node "$notes" needs-fragment . "$BASE_SHA" "$HEAD_SHA"; then
+          echo "::error::Add a changes/<name>.<type> file for this release commit, or add the '${SKIP_LABEL}' label."
+          exit 1
+        fi
+
+    - name: Preview release notes
+      if: github.event_name == 'pull_request' && inputs.mode == 'preview'
+      shell: bash
+      env:
+        BASE_REF: ${{ github.event.pull_request.base.ref }}
+        BASE_REPOSITORY: ${{ github.event.pull_request.base.repo.full_name }}
+        HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        LOAD_WORKFLOW: ${{ inputs.load-workflow }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        GH_TOKEN: ${{ inputs.github-token }}
+      run: |
+        set -euo pipefail
+        if [[ "$BASE_REF" != main && "$BASE_REF" != master ]]; then
+          echo "::notice::Release notes previews are posted for pull requests into main or master."
+          exit 0
+        fi
+        if [ "$HEAD_REPOSITORY" != "$BASE_REPOSITORY" ]; then
+          echo "::notice::Release notes previews are skipped for pull requests from forks."
+          exit 0
+        fi
+        if [ -z "$GITHUB_TOKEN" ]; then
+          echo "::error::github-token is required for preview mode."
+          exit 1
+        fi
+
+        notes="$GITHUB_ACTION_PATH/../release/notes.cjs"
+        preview_file="$(mktemp "$RUNNER_TEMP/factorio-notes-preview.XXXXXX")"
+        comment_file="$(mktemp "$RUNNER_TEMP/factorio-notes-comment.XXXXXX")"
+        runs_error_file="$(mktemp "$RUNNER_TEMP/factorio-notes-runs-error.XXXXXX")"
+        trap 'rm -f "$preview_file" "$comment_file" "$runs_error_file"' EXIT
+        node "$notes" preview . "$BASE_SHA" > "$preview_file"
+        run_error=''
+        if ! runs="$(gh run list --workflow "$LOAD_WORKFLOW" --commit "$HEAD_SHA" --limit 5 --json url,event,status,conclusion 2>"$runs_error_file")"; then
+          runs='[]'
+          run_error="$(sed -n '1p' "$runs_error_file")"
+          if [ -z "$run_error" ]; then
+            run_error='unknown error'
+          fi
+        fi
+        marker='<!-- factorio-mod-tools:notes-preview -->'
+        {
+          printf '%s\n' "$marker"
+          printf 'Release notes preview for `%s`.\n\n' "$HEAD_SHA"
+          printf '%s\n\n' 'Informational only: this comment does not block the pull request or the release.'
+          printf '%s\n' '```text'
+          cat "$preview_file"
+          printf '%s\n\n' '```'
+          if [ -n "$run_error" ]; then
+            printf 'could not list Load runs: %s\n\n' "$run_error"
+          fi
+          printf 'Load runs for `%s`:\n' "$HEAD_SHA"
+          printf '%s' "$runs" | node -e '
+            const fs = require("node:fs");
+            const runs = JSON.parse(fs.readFileSync(0, "utf8"));
+            if (!runs.length) console.log("no Load run for this commit yet");
+            for (const run of runs) {
+              const state = run.conclusion ? `${run.status} (${run.conclusion})` : run.status;
+              console.log(`- [${run.event}: ${state}](${run.url})`);
+            }
+          '
+        } > "$comment_file"
+
+        comments="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments")"
+        comment_id="$(printf '%s' "$comments" | node -e '
+          const fs = require("node:fs");
+          const marker = process.argv[1];
+          const comments = JSON.parse(fs.readFileSync(0, "utf8")).flat(Infinity);
+          const match = comments.filter((comment) => comment.user?.login === "github-actions[bot]" && comment.body && comment.body.includes(marker)).at(-1);
+          if (match) process.stdout.write(String(match.id));
+        ' "$marker")"
+        comment_body="$(cat "$comment_file")"
+        if [ -n "$comment_id" ]; then
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$comment_id" -f "body=$comment_body"
+        else
+          gh pr comment "$PR_NUMBER" --body-file "$comment_file"
+        fi
