@@ -190,6 +190,64 @@ The release commit empties the file back to its comment lines. The file holds wh
 
 `node release/notes.cjs mods <old info.json> <new info.json>` prints the mod list categories between two versions.
 
+### Changelog fragments
+
+Put one file per release note in `changes/`, named `changes/<name>.<type>`. Use a lowercase name made of letters,
+digits and hyphens. Each non-empty line is one entry; leave off the `-` prefix, which the release adds. `README.md` in
+the directory is for instructions and is not treated as a fragment.
+
+| Type | Changelog category |
+| --- | --- |
+| `info` | `Info` |
+| `major` | `Major Features` |
+| `feature` | `Features` |
+| `balance` | `Balancing` |
+| `bugfix` | `Bugfixes` |
+| `locale` | `Locale` |
+
+The release uses the first non-empty source: `release-notes.txt`, then the combined fragments, then commit subjects.
+Keep `release-notes.txt` empty or comment-only in regular pull requests. The release commit removes fragment files from
+`changes/` and empties `release-notes.txt` back to its comments; `changes/README.md` stays.
+
+Use the `notes` composite action in pull requests. The caller checks out the repository with full history. `check`
+validates the fragment format and requires a fragment for a release commit; label the pull request `no-notes` when a
+fragment does not apply. `preview` posts or updates a comment for a pull request into `main` or `master`. The comment
+shows the notes for the checked SHA and matching Load runs. It is informational and does not block the pull request or
+the release.
+
+```yaml
+# .github/workflows/notes.yml
+name: Release notes
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled, ready_for_review]
+permissions:
+  contents: read
+  pull-requests: write # preview posts a pull request comment
+  actions: read # preview reads Load runs
+jobs:
+  notes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Require a fragment
+        uses: GreenTech-Solutions/factorio-mod-tools/notes@v1
+        with:
+          mode: check
+      - name: Preview release notes
+        uses: GreenTech-Solutions/factorio-mod-tools/notes@v1
+        with:
+          mode: preview
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          load-workflow: load.yml
+```
+
+The action skips the fragment check when the pull request has the `no-notes` label. Preview comments are skipped for
+fork pull requests and pull requests into other branches. `pull-requests: write` and `actions: read` are needed only for
+preview.
+
 ## Locally
 
 ```bash

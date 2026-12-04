@@ -73,6 +73,13 @@ fi
 if [ -f release-notes.txt ]; then
   python3 "$here/check-changelog.py" --notes release-notes.txt || status=1
 fi
+if [ -d changes ]; then
+  if command -v node >/dev/null 2>&1; then
+    node "$here/../release/notes.cjs" fragments "$mod/changes" || status=1
+  else
+    echo "warning: node is not installed; changes/ fragments were not checked" >&2
+  fi
+fi
 
 python3 "$here/check-info.py" . || status=1
 

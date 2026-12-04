@@ -4,24 +4,7 @@
 // The repository comes from the git remote, the branch from `branches`: the first one that exists on the remote.
 // A mod with a release-notes.txt gets its hand-written notes and the changes of its mod list instead (release/notes.cjs).
 
-const types = [
-  ["info", "Info", "patch"],
-  ["feat", "Features", "minor"],
-  ["feature", "Features", "minor"],
-  ["gui", "Gui", "patch"],
-  ["balance", "Balancing", "patch"],
-  ["perf", "Optimizations", "patch"],
-  ["performance", "Optimizations", "patch"],
-  ["compat", "Compatibility", "patch"],
-  ["compatibility", "Compatibility", "patch"],
-  ["fix", "Bugfixes", "patch"],
-  ["graphics", "Graphics", "patch"],
-  ["sound", "Sounds", "patch"],
-  ["locale", "Locale", "patch"],
-  ["translate", "Translation", "patch"],
-  ["control", "Control", "patch"],
-  ["other", "Changes", "patch"],
-];
+const { types } = require("./types.cjs");
 
 module.exports = {
   branches: ["main", "master"],

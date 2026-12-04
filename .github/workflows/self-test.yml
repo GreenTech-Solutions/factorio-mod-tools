@@ -119,5 +119,7 @@ jobs:
             @semantic-release/commit-analyzer "$GITHUB_WORKSPACE/release/notes.cjs"; do
             grep -q "from \"$plugin\"" release.log || { echo "::error::plugin $plugin did not load"; exit 1; }
           done
+      - name: Check good mod changelog fragments
+        run: node release/notes.cjs fragments test/good-mod/changes
       - name: Unit test of release/notes.cjs
         run: node --test release/notes.test.cjs

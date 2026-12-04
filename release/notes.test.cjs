@@ -1,14 +1,29 @@
 // node --test release/
 const test = require("node:test");
 const assert = require("node:assert");
-const { mkdtemp, writeFile, readFile } = require("node:fs/promises");
+const { mkdtemp, mkdir, writeFile, readFile, rm } = require("node:fs/promises");
 const { tmpdir } = require("node:os");
-const { join } = require("node:path");
+const { join, dirname } = require("node:path");
 const { execFileSync } = require("node:child_process");
+const { spawnSync } = require("node:child_process");
 const config = require("./config.cjs");
 // the options the release passes to release/notes.cjs
 const options = config.plugins.find((plugin) => Array.isArray(plugin) && plugin[0].endsWith("notes.cjs"))[1];
-const { plainTitle, parseDependency, modChanges, modCategories, notesBody, generateNotes, prepare } = require("./notes.cjs");
+const {
+  plainTitle,
+  parseDependency,
+  modChanges,
+  modCategories,
+  notesBody,
+  readFragments,
+  validateFragments,
+  fragmentsBody,
+  generateNotes,
+  prepare,
+} = require("./notes.cjs");
+
+// Keep the suite deterministic and offline. Tests that exercise portal titles use the existing name fallback.
+global.fetch = async () => { throw new Error("network is disabled in tests"); };
 
 test("dependency prefixes", () => {
   assert.deepStrictEqual(parseDependency("base >= 2.1.0"), { name: "base", kind: "required" });
@@ -65,8 +80,11 @@ async function repo(files) {
   git("add", ".");
   git("commit", "-qm", "first");
   const gitHead = git("rev-parse", "HEAD");
-  for (const [name, text] of Object.entries(files)) await writeFile(join(cwd, name), text);
-  return { cwd, gitHead };
+  for (const [name, text] of Object.entries(files)) {
+    await mkdir(dirname(join(cwd, name)), { recursive: true });
+    await writeFile(join(cwd, name), text);
+  }
+  return { cwd, gitHead, git };
 }
 
 function context(cwd, gitHead) {
@@ -103,4 +121,204 @@ test("without release-notes.txt the generated notes stay as they are", async () 
     await generateNotes(options, context(cwd, gitHead)),
     await generator.generateNotes(options, context(cwd, gitHead)),
   );
+});
+
+test("fragments are read by type and filename, README is skipped, and entries merge by type", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "fragments-"));
+  const dir = join(cwd, "changes");
+  await mkdir(dir);
+  const files = {
+    "README.md": "not a fragment\n",
+    "z.feature": "Last feature  \n# ignored\nFirst feature\n",
+    "a.feature": "Earlier feature\n",
+    "what.info": "Release info\n",
+    "what.major": "Major change\n",
+    "what.balance": "Balance change\n",
+    "what.bugfix": "Bug fixed\n",
+    "what.locale": "Translation\n",
+    "bad.unknown": "Ignored by the reader\n",
+  };
+  for (const [name, text] of Object.entries(files)) await writeFile(join(dir, name), text);
+
+  const fragments = await readFragments(dir);
+  assert.deepStrictEqual(fragments.map(({ file, type }) => [file, type]), [
+    ["what.info", "info"],
+    ["what.major", "major"],
+    ["a.feature", "feature"],
+    ["z.feature", "feature"],
+    ["what.balance", "balance"],
+    ["what.bugfix", "bugfix"],
+    ["what.locale", "locale"],
+  ]);
+  assert.deepStrictEqual(fragments.find(({ file }) => file === "z.feature").entries, ["Last feature", "First feature"]);
+  assert.strictEqual(fragmentsBody(fragments), [
+    "  Info:",
+    "    - Release info",
+    "  Major Features:",
+    "    - Major change",
+    "  Features:",
+    "    - Earlier feature",
+    "    - Last feature",
+    "    - First feature",
+    "  Balancing:",
+    "    - Balance change",
+    "  Bugfixes:",
+    "    - Bug fixed",
+    "  Locale:",
+    "    - Translation",
+  ].join("\n"));
+});
+
+test("fragment validation reports invalid names, empty files, prefixed entries, and tabs", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "fragment-errors-"));
+  const dir = join(cwd, "changes");
+  await mkdir(dir);
+  for (const [name, text] of Object.entries({
+    "README.md": "the readme is ignored\n",
+    "Bad.feature": "Valid entry\n",
+    "empty.feature": "# only a comment\n\n",
+    "dash.feature": "- has its own prefix\n",
+    "space.feature": " starts with a space\n",
+    "tab.feature": "has\ta tab\n",
+    "unknown.unknown": "Unknown type\n",
+  })) await writeFile(join(dir, name), text);
+
+  const errors = await validateFragments(dir);
+  assert(errors.some((error) => error.includes("Bad.feature") && /name|filename/i.test(error)));
+  assert(errors.some((error) => error.includes("empty.feature")));
+  assert(errors.some((error) => error.includes("dash.feature")));
+  assert(errors.some((error) => error.includes("space.feature")));
+  assert(errors.some((error) => error.includes("tab.feature")));
+  assert(errors.some((error) => error.includes("unknown.unknown") && /name|filename|type/i.test(error)));
+  assert(!errors.some((error) => error.includes("README.md")));
+});
+
+test("the fragments CLI exits non-zero and prints validation errors", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "fragment-cli-"));
+  const dir = join(cwd, "changes");
+  await mkdir(dir);
+  await writeFile(join(dir, "bad.unknown"), "bad entry\n");
+  const result = spawnSync(process.execPath, [join(__dirname, "notes.cjs"), "fragments", dir], {
+    cwd,
+    encoding: "utf8",
+  });
+  assert.strictEqual(result.status, 1, result.stderr);
+  assert.match(result.stderr, /bad\.unknown/);
+});
+
+test("notes priority is hand-written text, fragments, then generated commit notes", async () => {
+  const { cwd, gitHead } = await repo({});
+  const dir = join(cwd, "changes");
+  await mkdir(dir);
+  await writeFile(join(dir, "example.feature"), "Fragment entry\n");
+  await writeFile(join(cwd, "release-notes.txt"), "  Info:\n    - Hand-written entry\n");
+  const ctx = context(cwd, gitHead);
+  ctx.commits = [{ message: "feat: Commit subject entry", hash: "abc123", committerDate: "2026-12-04" }];
+
+  const handWritten = await generateNotes(options, ctx);
+  assert.match(handWritten, /Hand-written entry/);
+  assert.doesNotMatch(handWritten, /Fragment entry/);
+
+  await rm(join(cwd, "release-notes.txt"));
+  const fromFragment = await generateNotes(options, ctx);
+  assert.match(fromFragment, /Features:\n    - Fragment entry/);
+  assert.doesNotMatch(fromFragment, /Commit subject entry/);
+
+  await rm(join(dir, "example.feature"));
+  await writeFile(join(cwd, "release-notes.txt"), "# empty by design\n");
+  const fromCommits = await generateNotes(options, ctx);
+  assert.match(fromCommits, /Commit subject entry/);
+});
+
+test("prepare removes fragment files from disk and index while retaining README and note comments", async () => {
+  const { cwd, gitHead, git } = await repo({});
+  const dir = join(cwd, "changes");
+  await mkdir(dir);
+  await writeFile(join(dir, "README.md"), "Fragment instructions\n");
+  await writeFile(join(dir, "example.feature"), "A feature\n");
+  await writeFile(join(cwd, "release-notes.txt"), "# keep this\n  Features:\n    - Released\n");
+  git("add", "changes", "release-notes.txt");
+  git("commit", "-qm", "feat: add notes");
+
+  await prepare({}, context(cwd, gitHead));
+  await assert.rejects(readFile(join(dir, "example.feature")));
+  assert.strictEqual(await readFile(join(dir, "README.md"), "utf8"), "Fragment instructions\n");
+  assert.strictEqual(await readFile(join(cwd, "release-notes.txt"), "utf8"), "# keep this\n");
+  assert.match(git("status", "--short"), /^D  changes\/example\.feature(?:\n|$)/);
+});
+
+async function releaseCommit(subject, body = "", files = {}) {
+  const { cwd, gitHead, git } = await repo({});
+  await writeFile(join(cwd, "data.lua"), "-- changed for this commit\n");
+  for (const [name, contents] of Object.entries(files)) {
+    await mkdir(dirname(join(cwd, name)), { recursive: true });
+    await writeFile(join(cwd, name), contents);
+  }
+  git("add", ".");
+  const args = ["commit", "-qm", subject];
+  if (body) args.push("-m", body);
+  git(...args);
+  return { cwd, base: gitHead, head: git("rev-parse", "HEAD") };
+}
+
+function needsFragmentResult(cwd, base, head) {
+  return spawnSync(process.execPath, [join(__dirname, "notes.cjs"), "needs-fragment", cwd, base, head], {
+    cwd,
+    encoding: "utf8",
+  });
+}
+
+test("needs-fragment rejects feat without a fragment", async () => {
+  const { cwd, base, head } = await releaseCommit("feat: add feature");
+  const result = needsFragmentResult(cwd, base, head);
+  assert.strictEqual(result.status, 1, result.stderr);
+  assert.match(result.stderr, /fragment/i);
+});
+
+test("needs-fragment accepts feat with a fragment", async () => {
+  const { cwd, base, head } = await releaseCommit("feat: add feature", "", {
+    "changes/example.feature": "A feature\n",
+  });
+  const result = needsFragmentResult(cwd, base, head);
+  assert.strictEqual(result.status, 0, result.stderr);
+});
+
+test("needs-fragment ignores docs commits", async () => {
+  const { cwd, base, head } = await releaseCommit("docs: update README");
+  const result = needsFragmentResult(cwd, base, head);
+  assert.strictEqual(result.status, 0, result.stderr);
+});
+
+test("needs-fragment rejects a breaking fix without a fragment", async () => {
+  const { cwd, base, head } = await releaseCommit("fix!: change public behavior");
+  const result = needsFragmentResult(cwd, base, head);
+  assert.strictEqual(result.status, 1, result.stderr);
+});
+
+test("needs-fragment rejects a BREAKING CHANGE footer without a fragment", async () => {
+  const { cwd, base, head } = await releaseCommit("docs: change public behavior", "BREAKING CHANGE: old saves need an update");
+  const result = needsFragmentResult(cwd, base, head);
+  assert.strictEqual(result.status, 1, result.stderr);
+});
+
+test("needs-fragment accepts a non-empty release-notes.txt at head", async () => {
+  const { cwd, base, head } = await releaseCommit("feat: add feature", "", {
+    "release-notes.txt": "  Features:\n    - Hand-written note\n",
+  });
+  const result = needsFragmentResult(cwd, base, head);
+  assert.strictEqual(result.status, 0, result.stderr);
+});
+
+test("preview prints a Features category from fragments", async () => {
+  const { cwd, gitHead } = await repo({});
+  const dir = join(cwd, "changes");
+  await mkdir(dir);
+  await writeFile(join(dir, "example.feature"), "Preview entry\n");
+  const result = spawnSync(process.execPath, [join(__dirname, "notes.cjs"), "preview", cwd, gitHead], {
+    cwd,
+    encoding: "utf8",
+  });
+  assert.strictEqual(result.status, 0, result.stderr);
+  assert.match(result.stdout, /^-+\nVersion: next\nDate: \d{4}-\d{2}-\d{2}\n/);
+  assert.match(result.stdout, /  Features:\n    - Preview entry/);
 });
