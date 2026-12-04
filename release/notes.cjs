@@ -1,27 +1,39 @@
-// Release notes written by hand, and the changes of the mod list, for a mod that keeps a release-notes.txt.
+// Release notes from release-notes.txt or changes/ fragments, and the changes of the mod list.
 //
-// A mod without release-notes.txt gets the notes that @semantic-release/release-notes-generator builds from the
-// commits, as before. A mod with the file (even an empty one) opts in:
-//   - the categories and entries in the file replace the notes built from the commits; an empty file (or one of only
-//     comments) falls back to them, so a release never goes out without notes;
-//   - categories for the mod list follow: every dependency of info.json whose kind changed since the last release, one
-//     mod a line, under the title it has on the mod portal;
-//   - the file is emptied in the release commit, back to its comment lines.
+// The first non-empty source wins: hand-written notes, then fragment entries, then the notes built from commits. The
+// hand-written file may be empty or contain only comments; a changes/ directory may be empty. Categories for the mod
+// list follow: every dependency of info.json whose kind changed since the last release, one mod a line, under its
+// title on the mod portal. The release commit removes the fragments and empties release-notes.txt back to its comments.
 //
-// The file holds what changelog.txt holds under a Version line: categories (two spaces, a colon at the end) and
-// entries (four spaces and "- "). Lines that start with # are comments.
+// A release-notes.txt file holds what changelog.txt holds under a Version line: categories (two spaces, a colon at the
+// end) and entries (four spaces and "- "). Lines that start with # are comments.
 //
-//   node release/notes.cjs mods <old info.json> <new info.json>   prints the mod list categories, for a check by hand
-//                                                                  or to fill the changelog of earlier releases
+//   node release/notes.cjs mods <old info.json> <new info.json>   prints the mod list categories
+//   node release/notes.cjs fragments <dir>                       validates fragment files
+//   node release/notes.cjs needs-fragment <mod dir> <base> <head> checks whether a fragment is required
+//   node release/notes.cjs preview <mod dir> <base>              prints the next release notes
 
-const { readFile, writeFile } = require("node:fs/promises");
+const { readFile, writeFile, readdir, stat } = require("node:fs/promises");
 const { existsSync } = require("node:fs");
 const { join } = require("node:path");
 const { execFile } = require("node:child_process");
 const { promisify } = require("node:util");
+const { types } = require("./types.cjs");
 
 const NOTES_FILE = "release-notes.txt";
+const FRAGMENTS_DIR = "changes";
+const FRAGMENT_TYPES = [
+  ["info", "Info"],
+  ["major", "Major Features"],
+  ["feature", "Features"],
+  ["balance", "Balancing"],
+  ["bugfix", "Bugfixes"],
+  ["locale", "Locale"],
+];
+const FRAGMENT_TYPE_NAMES = new Map(FRAGMENT_TYPES);
+const FRAGMENT_NAME = /^[a-z0-9][a-z0-9-]*\.(info|major|feature|balance|bugfix|locale)$/;
 const SEPARATOR = "-".repeat(99);
+const execFileAsync = promisify(execFile);
 
 // Kinds of a dependency in info.json, by prefix. A hidden optional dependency "(?)" is not shown to players, so it
 // counts as not listed.
@@ -146,6 +158,89 @@ function defaultBody(notes) {
     .join("\n");
 }
 
+function fragmentType(file) {
+  const dot = file.lastIndexOf(".");
+  const type = dot < 0 ? "" : file.slice(dot + 1);
+  return FRAGMENT_TYPE_NAMES.has(type) ? type : null;
+}
+
+async function fragmentFiles(dir) {
+  let files;
+  try {
+    files = await readdir(dir, { withFileTypes: true });
+  } catch (error) {
+    if (error.code === "ENOENT" || error.code === "ENOTDIR") return [];
+    throw error;
+  }
+  return files
+    .filter((entry) => entry.isFile() && entry.name !== "README.md")
+    .map((entry) => entry.name)
+    .sort((a, b) => a.localeCompare(b, "en"));
+}
+
+function fragmentEntries(text) {
+  return text
+    .replace(/\r\n/g, "\n")
+    .split("\n")
+    .filter((line) => !line.startsWith("#"))
+    .map((line) => line.trimEnd())
+    .filter((line) => line !== "");
+}
+
+async function readFragments(dir) {
+  const fragments = [];
+  for (const file of await fragmentFiles(dir)) {
+    const type = fragmentType(file);
+    if (!type) continue;
+    const entries = fragmentEntries(await readFile(join(dir, file), "utf8"));
+    fragments.push({ file, type, entries });
+  }
+  return fragments.sort((a, b) =>
+    FRAGMENT_TYPES.findIndex(([type]) => type === a.type) - FRAGMENT_TYPES.findIndex(([type]) => type === b.type) ||
+    a.file.localeCompare(b.file, "en"),
+  );
+}
+
+async function validateFragments(dir) {
+  const errors = [];
+  for (const file of await fragmentFiles(dir)) {
+    const text = await readFile(join(dir, file), "utf8");
+    const sourceLines = text.replace(/\r\n/g, "\n").split("\n");
+    const entries = fragmentEntries(text);
+    if (!FRAGMENT_NAME.test(file)) errors.push(`${file}: invalid fragment filename`);
+    if (!entries.length) errors.push(`${file}: file has no entries`);
+    sourceLines.forEach((line, index) => {
+      if (line.startsWith("#")) return;
+      if (line.includes("\t")) errors.push(`${file}: line ${index + 1} contains a tab`);
+      if (line.trimEnd() !== "" && (line.startsWith("-") || line.startsWith(" ")))
+        errors.push(`${file}: line ${index + 1} must not start with '-' or a space`);
+    });
+  }
+  return errors;
+}
+
+function fragmentsBody(fragments) {
+  const lines = [];
+  for (const [type, title] of FRAGMENT_TYPES) {
+    const entries = fragments
+      .filter((fragment) => fragment.type === type)
+      .sort((a, b) => a.file.localeCompare(b.file, "en"))
+      .flatMap((fragment) => fragment.entries);
+    if (!entries.length) continue;
+    lines.push(`  ${title}:`, ...entries.map((entry) => `    - ${entry}`));
+  }
+  return lines.join("\n");
+}
+
+async function directoryExists(path) {
+  try {
+    return (await stat(path)).isDirectory();
+  } catch (error) {
+    if (error.code === "ENOENT" || error.code === "ENOTDIR") return false;
+    throw error;
+  }
+}
+
 async function infoAt(cwd, ref) {
   if (!ref) return null;
   try {
@@ -156,16 +251,85 @@ async function infoAt(cwd, ref) {
   }
 }
 
+async function fileAt(cwd, ref, path) {
+  try {
+    const { stdout } = await execFileAsync("git", ["show", `${ref}:${path}`], { cwd, encoding: "utf8" });
+    return stdout;
+  } catch {
+    return "";
+  }
+}
+
+async function hasReleaseCommit(cwd, base, head) {
+  const { stdout } = await execFileAsync(
+    "git",
+    ["log", "--format=%s%x00%b%x1e", `${base}..${head}`],
+    { cwd, encoding: "utf8", maxBuffer: 1 << 24 },
+  );
+  const releases = new Map(types.map(([type, , release]) => [type, release]));
+  return stdout.split("\x1e").some((record) => {
+    const fields = record.replace(/^\n+|\n+$/g, "").split("\x00");
+    const subject = fields[0] || "";
+    const body = fields.slice(1).join("\x00");
+    const match = /^([a-z][a-z0-9-]*)(?:\([^()\r\n]*\))?(!)?:/.exec(subject);
+    return Boolean(
+      (match && (match[2] || (releases.has(match[1]) && releases.get(match[1]) !== false))) ||
+      /(?:^|\n)BREAKING CHANGE:/m.test(body),
+    );
+  });
+}
+
+async function needsFragment(cwd, base, head) {
+  if (!(await hasReleaseCommit(cwd, base, head))) return false;
+  const { stdout } = await execFileAsync(
+    "git",
+    ["diff", "--name-only", "-z", "--diff-filter=AM", `${base}...${head}`],
+    { cwd, encoding: "utf8", maxBuffer: 1 << 24 },
+  );
+  const hasFragmentChange = stdout.split("\x00").some((path) => {
+    if (!path.startsWith(`${FRAGMENTS_DIR}/`)) return false;
+    const name = path.slice(FRAGMENTS_DIR.length + 1);
+    return name !== "README.md" && !name.includes("/");
+  });
+  if (hasFragmentChange) return false;
+  return !notesBody(await fileAt(cwd, head, NOTES_FILE));
+}
+
+async function previewNotes(cwd, base) {
+  const notesPath = join(cwd, NOTES_FILE);
+  const manual = existsSync(notesPath) ? notesBody(await readFile(notesPath, "utf8")) : "";
+  const changesPath = join(cwd, FRAGMENTS_DIR);
+  const fragments = (await directoryExists(changesPath)) ? fragmentsBody(await readFragments(changesPath)) : "";
+  const body = manual || fragments || "  Info:\n    - (notes from the commit subjects)";
+
+  let mods = "";
+  const oldInfo = await infoAt(cwd, base);
+  if (oldInfo) {
+    const newInfo = JSON.parse(await readFile(join(cwd, "info.json"), "utf8"));
+    const changes = modChanges(oldInfo, newInfo);
+    mods = modCategories(changes, await portalTitles(changes.map((change) => change.name), {
+      log: (...args) => console.error(...args),
+    }));
+  }
+
+  const date = new Date().toISOString().slice(0, 10);
+  return [SEPARATOR, "Version: next", `Date: ${date}`, body, mods].filter(Boolean).join("\n") + "\n";
+}
+
 async function generateNotes(pluginConfig, context) {
   const generator = require("@semantic-release/release-notes-generator");
   const notes = await generator.generateNotes(pluginConfig, context);
   const { cwd, logger, nextRelease, lastRelease } = context;
   const file = join(cwd, NOTES_FILE);
-  if (!existsSync(file)) return notes;
+  const changesPath = join(cwd, FRAGMENTS_DIR);
+  const hasNotesFile = existsSync(file);
+  const hasFragmentsDir = await directoryExists(changesPath);
+  if (!hasNotesFile && !hasFragmentsDir) return notes;
 
-  const handWritten = notesBody(await readFile(file, "utf8"));
-  if (!handWritten) logger.log(`${NOTES_FILE} is empty, the notes come from the commits`);
-  const body = handWritten || defaultBody(notes);
+  const handWritten = hasNotesFile ? notesBody(await readFile(file, "utf8")) : "";
+  if (hasNotesFile && !handWritten) logger.log(`${NOTES_FILE} is empty, the notes come from the commits`);
+  const fragmentNotes = hasFragmentsDir ? fragmentsBody(await readFragments(changesPath)) : "";
+  const body = handWritten || fragmentNotes || defaultBody(notes);
 
   let mods = "";
   const oldInfo = await infoAt(cwd, lastRelease && lastRelease.gitHead);
@@ -180,25 +344,80 @@ async function generateNotes(pluginConfig, context) {
 }
 
 async function prepare(pluginConfig, context) {
+  const changesPath = join(context.cwd, FRAGMENTS_DIR);
+  if (await directoryExists(changesPath)) {
+    for (const fragment of await readFragments(changesPath)) {
+      await execFileAsync("git", ["rm", "-q", "--", join(FRAGMENTS_DIR, fragment.file)], { cwd: context.cwd });
+    }
+  }
+
   const file = join(context.cwd, NOTES_FILE);
-  if (!existsSync(file)) return;
-  const comments = commentLines(await readFile(file, "utf8"));
-  await writeFile(file, comments ? `${comments}\n` : "");
-  context.logger.log(`emptied ${NOTES_FILE} for the next release`);
+  if (existsSync(file)) {
+    const comments = commentLines(await readFile(file, "utf8"));
+    await writeFile(file, comments ? `${comments}\n` : "");
+    context.logger.log(`emptied ${NOTES_FILE} for the next release`);
+  }
 }
 
-module.exports = { generateNotes, prepare, parseDependency, plainTitle, modChanges, modCategories, notesBody, portalTitles };
+module.exports = {
+  generateNotes,
+  prepare,
+  parseDependency,
+  plainTitle,
+  modChanges,
+  modCategories,
+  notesBody,
+  portalTitles,
+  FRAGMENTS_DIR,
+  FRAGMENT_TYPES,
+  readFragments,
+  validateFragments,
+  fragmentsBody,
+  needsFragment,
+  previewNotes,
+};
 
 if (require.main === module) {
-  const [command, oldPath, newPath] = process.argv.slice(2);
-  if (command !== "mods" || !oldPath || !newPath) {
-    console.error("usage: node release/notes.cjs mods <old info.json> <new info.json>");
-    process.exit(2);
-  }
+  const [command, ...args] = process.argv.slice(2);
+  const usage = () => {
+    console.error("usage:");
+    console.error("  node release/notes.cjs mods <old info.json> <new info.json>");
+    console.error("  node release/notes.cjs fragments <dir>");
+    console.error("  node release/notes.cjs needs-fragment <mod dir> <base> <head>");
+    console.error("  node release/notes.cjs preview <mod dir> <base>");
+  };
   (async () => {
-    const read = async (path) => JSON.parse(await readFile(path, "utf8"));
-    const changes = modChanges(await read(oldPath), await read(newPath));
-    const output = modCategories(changes, await portalTitles(changes.map((change) => change.name), console));
-    if (output) console.log(output);
-  })();
+    if (command === "mods" && args.length === 2) {
+      const [oldPath, newPath] = args;
+      const read = async (path) => JSON.parse(await readFile(path, "utf8"));
+      const changes = modChanges(await read(oldPath), await read(newPath));
+      const output = modCategories(changes, await portalTitles(changes.map((change) => change.name), console));
+      if (output) console.log(output);
+      return;
+    }
+    if (command === "fragments" && args.length === 1) {
+      const errors = await validateFragments(args[0]);
+      for (const error of errors) console.error(error);
+      if (errors.length) process.exitCode = 1;
+      return;
+    }
+    if (command === "needs-fragment" && args.length === 3) {
+      const [cwd, base, head] = args;
+      if (await needsFragment(cwd, base, head)) {
+        console.error("error: release commits need a changes/<name>.<type> fragment or a non-empty release-notes.txt");
+        process.exitCode = 1;
+      }
+      return;
+    }
+    if (command === "preview" && args.length === 2) {
+      const [cwd, base] = args;
+      process.stdout.write(await previewNotes(cwd, base));
+      return;
+    }
+    usage();
+    process.exitCode = 2;
+  })().catch((error) => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
 }
