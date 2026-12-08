@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.7.1](https://github.com/GreenTech-Solutions/factorio-mod-tools/compare/v1.7.0...v1.7.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **release:** retry the mod portal upload after a network error ([11aac29](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/11aac2919c4005a16fe6ba03a9a9c37a723b2bd7))
+* **release:** the upload to the mod portal is retried after a network error, as the tag is already pushed by then ([fa2fef4](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/fa2fef4aabff4e6e1f6db8415827acaa8197a63b))
+
 ## [1.7.0](https://github.com/GreenTech-Solutions/factorio-mod-tools/compare/v1.6.0...v1.7.0) (2026-12-08)
 
 
