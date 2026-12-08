@@ -8,6 +8,8 @@
 #   5. info.json: a fork takes over the saves of the mod it replaces (migrates_from, lua/check-info.py)
 #   6. sound and image paths in the Lua ("__base__/sound/….ogg") exist in the mod or the game (lua/check-assets.py):
 #      a headless game never loads them, so a wrong path passes every other check and every headless test
+#   7. every new runtime function types its parameters with ---@param (lua/check-param-types.py): emmylua_check
+#      sees no field of an untyped parameter, so section.slots_count passes when section has no type
 #   lua/check.sh [mod directory]    default: the current directory
 set -uo pipefail
 
@@ -84,5 +86,7 @@ fi
 python3 "$here/check-info.py" . || status=1
 
 python3 "$here/check-assets.py" . || status=1
+
+python3 "$here/check-param-types.py" . || status=1
 
 exit "$status"

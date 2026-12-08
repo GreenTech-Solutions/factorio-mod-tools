@@ -1,5 +1,5 @@
 name: Factorio mod check
-description: Lua 5.2 syntax, luacheck, emmylua_check against the Factorio API, the changelog.txt format, info.json and the sound and image paths of a Factorio mod
+description: Lua 5.2 syntax, luacheck, emmylua_check against the Factorio API, typed parameters of new functions, the changelog.txt format, info.json and the sound and image paths of a Factorio mod
 inputs:
   path:
     description: Mod directory, relative to the workspace
@@ -27,6 +27,15 @@ runs:
       if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
       run: '"$GITHUB_ACTION_PATH/lua/setup.sh"'
+    # lua/check-param-types.py holds only new code to typed parameters: it needs the branch the pull request goes into
+    - name: Fetch the pull request base
+      if: github.event_name == 'pull_request'
+      shell: bash
+      env:
+        BASE_REF: ${{ github.base_ref }}
+      run: |
+        git -C "$GITHUB_WORKSPACE" fetch --no-tags --depth=1 origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF" \
+          || echo "::warning::could not fetch $BASE_REF; the parameter type check is skipped"
     - name: Check the mod
       shell: bash
       env:

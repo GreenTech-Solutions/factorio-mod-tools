@@ -4,7 +4,7 @@ Check and release tooling shared by the GreenTech-Solutions Factorio mods, so ea
 
 | What | Where |
 | --- | --- |
-| Check: Lua 5.2 syntax, luacheck, `emmylua_check` against the Factorio API, `changelog.txt` format, `info.json`, sound and image paths | `action.yml`, `lua/` |
+| Check: Lua 5.2 syntax, luacheck, `emmylua_check` against the Factorio API, `changelog.txt` format, `info.json`, sound and image paths, typed parameters of new functions | `action.yml`, `lua/` |
 | Load a mod and its portal dependencies in headless Factorio | `load/action.yml`, `load/` |
 | Release: semantic-release with semantic-release-factorio (version, `changelog.txt`, `info.json`, mod portal upload, GitHub release) | `release/action.yml`, `release/config.cjs` |
 | The same check locally | `bin/factorio-mod-check` |
@@ -62,6 +62,15 @@ What it runs, in order; every step runs, and the job fails if any of them fails:
    [`lua/game-assets.txt.gz`](lua/game-assets.txt.gz), the list of these files in the version on its first line; CI uses
    the list, since [wube/factorio-data](https://github.com/wube/factorio-data) has no graphics or sounds. Rebuild it
    from a game with graphics after an update that moves files: `lua/check-assets.py --write-game-list [data folder]`.
+7. [`lua/check-param-types.py`](lua/check-param-types.py): every new runtime function gives each parameter a
+   `---@param <name> <type>`. emmylua_check reports a field the game does not have only when it knows the type: on an
+   untyped parameter `section.slots_count` passes, on `---@param section LuaLogisticSection` it fails. Old code is not
+   held to it. New means the function's definition line is added on top of the base: `$FACTORIO_MOD_CHECK_BASE`, else
+   the branch a pull request goes into (the action fetches it), else `origin/dev`, else `origin/HEAD`; committed,
+   uncommitted and untracked files count. `self`, `...`, names that start with `_` and anonymous functions (event
+   handlers, callbacks) are not checked, nor data stage and test code: the top-level `data*.lua` and `settings*.lua`,
+   `prototypes/`, `tests/`, `test/` and `spec/`. Without git or a base the check is skipped with a note; a push run
+   (no pull request) has no base after a shallow checkout.
 
 The toolchain (Lua 5.2, luacheck, emmylua_check, the API library) is cached by the hash of `lua/versions.sh`.
 
