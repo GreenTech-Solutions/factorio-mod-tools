@@ -316,15 +316,20 @@ async function previewNotes(cwd, base) {
   return [SEPARATOR, "Version: next", `Date: ${date}`, body, mods].filter(Boolean).join("\n") + "\n";
 }
 
+// semantic-release builds the notes again after a prepare plugin commits, and the release commit has already removed
+// the fragments and emptied release-notes.txt. prepare keeps the notes of the release here, so the GitHub release gets
+// the text that went into changelog.txt.
+const preparedNotes = new Map();
+
 async function generateNotes(pluginConfig, context) {
+  const { cwd, logger, nextRelease, lastRelease } = context;
+  if (nextRelease && preparedNotes.has(nextRelease.gitTag)) return preparedNotes.get(nextRelease.gitTag);
   const generator = require("@semantic-release/release-notes-generator");
   const notes = await generator.generateNotes(pluginConfig, context);
-  const { cwd, logger, nextRelease, lastRelease } = context;
   const file = join(cwd, NOTES_FILE);
   const changesPath = join(cwd, FRAGMENTS_DIR);
   const hasNotesFile = existsSync(file);
   const hasFragmentsDir = await directoryExists(changesPath);
-  if (!hasNotesFile && !hasFragmentsDir) return notes;
 
   const handWritten = hasNotesFile ? notesBody(await readFile(file, "utf8")) : "";
   if (hasNotesFile && !handWritten) logger.log(`${NOTES_FILE} is empty, the notes come from the commits`);
@@ -344,6 +349,8 @@ async function generateNotes(pluginConfig, context) {
 }
 
 async function prepare(pluginConfig, context) {
+  const { nextRelease } = context;
+  if (nextRelease && nextRelease.notes) preparedNotes.set(nextRelease.gitTag, nextRelease.notes);
   const changesPath = join(context.cwd, FRAGMENTS_DIR);
   if (await directoryExists(changesPath)) {
     for (const fragment of await readFragments(changesPath)) {
@@ -404,7 +411,7 @@ if (require.main === module) {
     if (command === "needs-fragment" && args.length === 3) {
       const [cwd, base, head] = args;
       if (await needsFragment(cwd, base, head)) {
-        console.error("error: release commits need a changes/<name>.<type> fragment or a non-empty release-notes.txt");
+        console.error("error: release commits need a changes/<name>.<type> fragment or a non-empty release-notes.txt, see https://github.com/GreenTech-Solutions/factorio-mod-tools#changelog-fragments");
         process.exitCode = 1;
       }
       return;

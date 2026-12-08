@@ -2,7 +2,8 @@
 // Conventional commits pick the version and fill changelog.txt in the format the game parses; semantic-release-factorio
 // sets info.json, zips the mod and uploads it to the mod portal; the zip is also attached to the GitHub release.
 // The repository comes from the git remote, the branch from `branches`: the first one that exists on the remote.
-// A mod with a release-notes.txt gets its hand-written notes and the changes of its mod list instead (release/notes.cjs).
+// release/notes.cjs takes the notes from release-notes.txt, changes/ fragments or the commits, and adds the changes of
+// the mod list.
 
 const { types } = require("./types.cjs");
 
