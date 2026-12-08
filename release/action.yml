@@ -22,6 +22,11 @@ runs:
     - name: Install semantic-release
       shell: bash
       run: pnpm install --frozen-lockfile --dir "$GITHUB_ACTION_PATH/.."
+    # semantic-release-factorio zips the mod with git archive, which also reads .git/info/attributes: the fragments and
+    # the hand-written notes stay out of the zip without a line in the mod's .gitattributes.
+    - name: Keep changes/ and release-notes.txt out of the zip
+      shell: bash
+      run: printf '%s\n' 'changes/ export-ignore' 'release-notes.txt export-ignore' >> "$(git rev-parse --git-path info/attributes)"
     - name: Run semantic-release
       shell: bash
       env:
