@@ -165,6 +165,11 @@ with `--extends release/config.cjs`. It releases from `main` or `master`, whiche
 `BREAKING CHANGE:` footer goes to Major Features; a commit without a type (a merge commit) gets no line. `FACTORIO_TOKEN` is
 a mod portal API key with the upload permission.
 
+The tag goes to GitHub before the zip goes to the mod portal, so a rerun cannot repeat a failed upload.
+[`release/factorio.cjs`](release/factorio.cjs) therefore wraps semantic-release-factorio: after a network error or a
+5xx answer of the portal it uploads again after 15, 30, 60 and 120 s. Before each try it asks the portal whether the
+version already arrived. Errors of the API itself, such as a bad token, fail at once.
+
 ### Hand-written notes and the mod list
 
 The notes of a release come from [`release/notes.cjs`](release/notes.cjs):
