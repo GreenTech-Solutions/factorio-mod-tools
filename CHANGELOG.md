@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.7.0](https://github.com/GreenTech-Solutions/factorio-mod-tools/compare/v1.6.0...v1.7.0) (2026-12-08)
+
+
+### Features
+
+* **notes:** a reusable notes workflow, so a mod keeps only its triggers, and the notes errors link to the fragment rules ([0e5a3a2](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/0e5a3a2984b165a6de72532b2cc663f5fcf656f0))
+* **notes:** reusable notes workflow, GitHub release keeps the fragment notes ([c1d753c](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/c1d753cab51a4afe8196b6cbd414da02a85326a2))
+* **release:** changes/ and release-notes.txt stay out of the zip without a line in the mod's .gitattributes ([a8e5e44](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/a8e5e4443dca12f2f82299c7f778d152b58ee2f3))
+
+
+### Bug Fixes
+
+* **release:** the GitHub release keeps the notes of changelog.txt, and every release lists the changes of its mod list ([a2b40dc](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/a2b40dc95124752e3a3b3fc49cfb2354b14ed87b))
+
 ## [1.6.0](https://github.com/GreenTech-Solutions/factorio-mod-tools/compare/v1.5.0...v1.6.0) (2026-12-04)
 
 
