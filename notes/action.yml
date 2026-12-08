@@ -73,11 +73,11 @@ runs:
         set -euo pipefail
         notes="$GITHUB_ACTION_PATH/../release/notes.cjs"
         if [ -d changes ] && ! node "$notes" fragments changes; then
-          echo "::error::Fix the changes/ fragment errors above, or add the '${SKIP_LABEL}' label."
+          echo "::error::Fix the changes/ fragment errors above, or add the '${SKIP_LABEL}' label. Rules: https://github.com/GreenTech-Solutions/factorio-mod-tools#changelog-fragments"
           exit 1
         fi
         if ! node "$notes" needs-fragment . "$BASE_SHA" "$HEAD_SHA"; then
-          echo "::error::Add a changes/<name>.<type> file for this release commit, or add the '${SKIP_LABEL}' label."
+          echo "::error::Add a changes/<name>.<type> file for this release commit, or add the '${SKIP_LABEL}' label. Rules: https://github.com/GreenTech-Solutions/factorio-mod-tools#changelog-fragments"
           exit 1
         fi
 
