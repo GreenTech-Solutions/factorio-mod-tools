@@ -167,13 +167,12 @@ a mod portal API key with the upload permission.
 
 ### Hand-written notes and the mod list
 
-A mod that keeps a `release-notes.txt` next to `changelog.txt` (even an empty one) gets two more things from the
-release ([`release/notes.cjs`](release/notes.cjs)):
+The notes of a release come from [`release/notes.cjs`](release/notes.cjs):
 
-- the categories and entries in the file become the notes of the release instead of the commit subjects; an empty file,
-  or one of only `#` comment lines, falls back to the commit subjects, so a release never goes out without notes;
-- categories for the mod list follow: every dependency of `info.json` whose kind changed since the last release, one
-  mod a line under its mod portal title, under `Mods required`, `Mods recommended`, `Mods optional`,
+- a `release-notes.txt` next to `changelog.txt` replaces the fragments and the commit subjects with its categories and
+  entries. An empty file, or one of only `#` comment lines, falls back to them, so a release never goes out without notes.
+- categories for the mod list follow in every release: every dependency of `info.json` whose kind changed since the last
+  release, one mod a line under its mod portal title, under `Mods required`, `Mods recommended`, `Mods optional`,
   `Mods incompatible` or `Mods removed`, with `(new)` or `(was optional)` and so on. A hidden optional dependency
   `(?)` counts as not listed.
 
@@ -207,13 +206,15 @@ the directory is for instructions and is not treated as a fragment.
 
 The release uses the first non-empty source: `release-notes.txt`, then the combined fragments, then commit subjects.
 Keep `release-notes.txt` empty or comment-only in regular pull requests. The release commit removes fragment files from
-`changes/` and empties `release-notes.txt` back to its comments; `changes/README.md` stays.
+`changes/` and empties `release-notes.txt` back to its comments. A `changes/README.md`, if the mod keeps one, stays. The
+GitHub release gets the same notes as `changelog.txt`. The release keeps `changes/` and `release-notes.txt` out of the
+zip.
 
-Use the `notes` composite action in pull requests. The caller checks out the repository with full history. `check`
-validates the fragment format and requires a fragment for a release commit; label the pull request `no-notes` when a
-fragment does not apply. `preview` posts or updates a comment for a pull request into `main` or `master`. The comment
-shows the notes for the checked SHA and matching Load runs. It is informational and does not block the pull request or
-the release.
+Call the reusable `notes` workflow in pull requests. It runs two jobs: `check` validates the fragment format and requires
+a fragment for a release commit. Label the pull request `no-notes` when a fragment does not apply. `preview` posts or
+updates a comment for a pull request into the default branch with the notes for the checked SHA and the runs of
+`load-workflow` for it. The comment is informational and does not block the pull request or the release. The mod keeps
+only the triggers, the permissions and the concurrency group:
 
 ```yaml
 # .github/workflows/notes.yml
@@ -224,29 +225,21 @@ on:
 permissions:
   contents: read
   pull-requests: write # preview posts a pull request comment
-  actions: read # preview reads Load runs
+  actions: read # preview reads the runs of load-workflow
+concurrency:
+  group: notes-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   notes:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - name: Require a fragment
-        uses: GreenTech-Solutions/factorio-mod-tools/notes@v1
-        with:
-          mode: check
-      - name: Preview release notes
-        uses: GreenTech-Solutions/factorio-mod-tools/notes@v1
-        with:
-          mode: preview
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          load-workflow: load.yml
+    uses: GreenTech-Solutions/factorio-mod-tools/.github/workflows/notes.yml@v1
+    with:
+      load-workflow: release.yml # the workflow that loads the mod, load.yml by default
 ```
 
-The action skips the fragment check when the pull request has the `no-notes` label. Preview comments are skipped for
-fork pull requests and pull requests into other branches. `pull-requests: write` and `actions: read` are needed only for
-preview.
+The checks show up as `notes / check` and `notes / preview`. `skip-label` changes the label, `no-notes` by default.
+Preview comments are skipped for pull requests from forks. A mod with its own jobs can call the `notes` composite action
+(`GreenTech-Solutions/factorio-mod-tools/notes@v1`, `mode: check` or `mode: preview` with `github-token` and
+`load-workflow`) after a checkout with `fetch-depth: 0`, as the reusable workflow does.
 
 ## Locally
 
@@ -271,5 +264,5 @@ the release config with all its plugins.
 Releases are made by release-please (`.github/workflows/release.yml`): a push to `master` with a `feat`, `fix`, `perf`,
 `refactor` or `revert` commit opens a release PR (`!` makes a new major). Merging it tags `vX.Y.Z`, and the workflow moves
 `v1` and `v1.Y` onto it; these two tags get no GitHub Release. Tags are not set by hand. A push that changes the tooling
-(`action.yml`, `lua/`, `load/`, `release/`, `publish/`, `bin/`, `package.json`) without a releasable commit fails. With a `PAT_TOKEN`
+(`action.yml`, `.github/workflows/notes.yml`, `lua/`, `load/`, `release/`, `publish/`, `bin/`, `package.json`) without a releasable commit fails. With a `PAT_TOKEN`
 secret the release PR runs the self-test; with the default token it does not.

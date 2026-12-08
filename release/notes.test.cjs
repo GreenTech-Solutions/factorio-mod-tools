@@ -3,6 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert");
 const { mkdtemp, mkdir, writeFile, readFile, rm } = require("node:fs/promises");
 const { tmpdir } = require("node:os");
+const { existsSync } = require("node:fs");
 const { join, dirname } = require("node:path");
 const { execFileSync } = require("node:child_process");
 const { spawnSync } = require("node:child_process");
@@ -114,13 +115,28 @@ test("hand-written notes replace the generated ones and the mod list follows", a
   assert.strictEqual(await readFile(join(cwd, "release-notes.txt"), "utf8"), "# comment\n");
 });
 
-test("without release-notes.txt the generated notes stay as they are", async () => {
-  const { cwd, gitHead } = await repo({});
-  const generator = require("@semantic-release/release-notes-generator");
-  assert.strictEqual(
-    await generateNotes(options, context(cwd, gitHead)),
-    await generator.generateNotes(options, context(cwd, gitHead)),
-  );
+test("without release-notes.txt or changes/ the commit notes get the mod list", async () => {
+  const { cwd, gitHead } = await repo({ "info.json": JSON.stringify({ dependencies: ["base"] }) });
+  const ctx = context(cwd, gitHead);
+  ctx.commits = [{ message: "feat: Commit subject entry", hash: "abc123", committerDate: "2026-12-04" }];
+  const lines = (await generateNotes(options, ctx)).split("\n");
+  assert.strictEqual(lines[1], "Version: 1.1.0");
+  assert(lines.some((line) => /Commit subject entry/.test(line)));
+  assert.deepStrictEqual(lines.slice(-3), ["  Mods removed:", "    - old-mod (was optional)", ""]);
+});
+
+test("notes built again after the release commit stay the notes of the release", async () => {
+  const { cwd, gitHead, git } = await repo({ "changes/example.feature": "Fragment entry\n" });
+  git("add", ".");
+  git("commit", "-qm", "feat: fragment");
+  const ctx = context(cwd, gitHead);
+  ctx.nextRelease.gitTag = "v9.9.9-prepared";
+  ctx.commits = [{ message: "feat: Commit subject entry", hash: "abc123", committerDate: "2026-12-04" }];
+  ctx.nextRelease.notes = await generateNotes(options, ctx);
+  assert.match(ctx.nextRelease.notes, /Fragment entry/);
+  await prepare({}, ctx);
+  assert(!existsSync(join(cwd, "changes", "example.feature")));
+  assert.strictEqual(await generateNotes(options, ctx), ctx.nextRelease.notes);
 });
 
 test("fragments are read by type and filename, README is skipped, and entries merge by type", async () => {
