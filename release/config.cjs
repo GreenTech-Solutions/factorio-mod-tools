@@ -42,7 +42,8 @@ module.exports = {
         },
       },
     ],
-    "semantic-release-factorio",
+    // semantic-release-factorio with retries on network errors of the mod portal
+    `${__dirname}/factorio.cjs`,
     [
       "@semantic-release/github",
       {
