@@ -1,0 +1,2 @@
+# Factorio test list
+base/graphics/icons/iron-plate.png

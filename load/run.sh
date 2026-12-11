@@ -135,6 +135,49 @@ run_case "new map create" "$new_game_dir" --create "$new_game_dir/map.zip" || ex
 run_case "new map ticks" "$new_game_dir" --benchmark "$new_game_dir/map.zip" \
   --benchmark-ticks "$ticks" --benchmark-runs 1 || exit $?
 
+# Headless Factorio loads no images or sounds, so a prototype that names a missing file passes every run above
+# and a game with graphics refuses to start. The dump lists every file the prototypes name.
+api="$game_dir/factorio/doc-html/prototype-api.json"
+if [ ! -f "$api" ]; then
+  api="$work_dir/prototype-api-$game.json"
+  [ -s "$api" ] || curl -fsSL --retry 3 --retry-delay 2 -o "$api" "https://lua-api.factorio.com/$game/prototype-api.json" \
+    || { rm -f "$api"; echo "No prototype-api.json for $game: fields the game ignores count as loaded"; }
+fi
+# Not run_case: the log checks are for runs of the game, and a dump stops after the data stage.
+echo "Running data dump"
+if ! timeout --signal=TERM 1500 "$factorio_bin" -c "$new_game_dir/config.ini" --mod-directory "$mods_dir" --dump-data \
+  < /dev/null > "$new_game_dir/data-dump.txt" 2>&1; then
+  tail -n 20 "$new_game_dir/data-dump.txt" >&2
+  fail "Factorio could not dump the prototypes"
+fi
+files_args=(--dump "$new_game_dir/script-output/data-raw-dump.json" --mods "$mods_dir" --data "$game_dir/factorio/data"
+  --game-list "$here/../lua/game-assets.txt.gz")
+[ -f "$api" ] && files_args+=(--api "$api")
+if files_output="$(py files_check.py "${files_args[@]}" 2>&1)"; then
+  printf '%s\n' "$files_output"
+  while IFS= read -r line; do
+    echo "::warning title=File named by a prototype is missing::${line#warning: }"
+  done < <(printf '%s\n' "$files_output" | grep '^warning' | cut -c1-900)
+  echo "ok   missing files"
+  if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+    printf '| missing files | ok |\n' >> "$GITHUB_STEP_SUMMARY"
+  fi
+else
+  printf '%s\n' "$files_output" >&2
+  echo "::error title=Missing files::A prototype names a file that does not exist; a game with graphics will not start"
+  if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+    {
+      printf '| missing files | FAILED |\n\n'
+      echo 'Files named by prototypes that do not exist:'
+      echo
+      echo '```text'
+      printf '%s\n' "$files_output" | sed -n '/^missing/,$p' | head -60
+      echo '```'
+    } >> "$GITHUB_STEP_SUMMARY"
+  fi
+  exit 1
+fi
+
 if [ -n "$saves" ]; then
   if [[ "$saves" = /* ]]; then
     saves_dir="$saves"

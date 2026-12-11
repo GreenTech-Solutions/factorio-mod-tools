@@ -152,6 +152,17 @@ Factorio player token, then loads the mod in a headless Linux x64 Factorio build
 ticks, then loads each `.zip` save in the optional `saves` directory and runs the same number of ticks. Mod archives
 are cached by their resolved versions. If `factorio-token` is empty, the action emits a notice and skips the load.
 
+After the new map runs, the action dumps the prototypes (`--dump-data`) and [`load/files_check.py`](load/files_check.py)
+looks up every file they name (`"__<mod>__/<path>.png"`, `.ogg` and the like) in the loaded mods, ZIPs included.
+Headless Factorio loads no images or sounds, so a wrong path passes the load and a game with graphics refuses to start.
+Unlike the asset check of `factorio-mod-check`, this sees paths put together in Lua and paths into other mods. Paths
+into `__base__`, `__core__`, `__space-age__` and the other built-in mods are looked up in
+[`lua/game-assets.txt.gz`](lua/game-assets.txt.gz), since the headless build has none of those files. Each missing file
+is printed with the prototypes and fields that name it (`logistic-container/x robot_door.animation.layers[2].filename`)
+and fails the job. Paths the game never reads are skipped: `icon` beside `icons`, `filename` beside `stripes` or
+`layers`, `filenames` past the frames the sprite needs. A missing file only in `vehicle_impact_sound` or in a field the
+prototype does not have (by `prototype-api.json` of the game version) is a warning: the game starts without it.
+
 ```yaml
 # .github/workflows/load.yml
 on:
@@ -321,8 +332,9 @@ Linux x64 and macOS arm64.
 Mods use the `v1` tag, which moves to the latest `v1.x.y`. A change that can make a passing mod fail (a stricter check,
 a new API version) goes into a new minor version with a line in the release notes; a change of the inputs or of what the
 mod has to provide gets `v2`. `.github/workflows/self-test.yml` runs the check on `test/good-mod` (must pass) and
-`test/bad-mod` (must fail), checks that the asset check alone catches the wrong sound path in `test/bad-mod`, and loads
-the release config with all its plugins.
+`test/bad-mod` (must fail), checks that the asset check alone catches the wrong sound path in `test/bad-mod`, runs
+`test/files-check-test.sh` (the missing-files check on the fixtures in `test/files-check`), and loads the release config
+with all its plugins.
 
 Releases are made by release-please (`.github/workflows/release.yml`): a push to `master` with a `feat`, `fix`, `perf`,
 `refactor` or `revert` commit opens a release PR (`!` makes a new major). Merging it tags `vX.Y.Z`, and the workflow moves
