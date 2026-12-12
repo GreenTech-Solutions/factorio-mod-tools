@@ -105,4 +105,60 @@ if [ "$status" -ne 0 ] || [[ "$output" != *"skipped"* ]]; then
   echo "::error::expected a skip without a base, got $status: $output"
   exit 1
 fi
+
+# Python (--python): a counter checked with >= 1 lets "+ 1" become "+ 2", the exact count catches it.
+py="$work/py"
+mkdir -p "$py/tools/tests" "$py/skill/tests"
+cd "$py"
+git init -q -b main
+git config user.email test@example.com
+git config user.name test
+printf '# pack\n' > README.md
+git add . && git commit -q -m base
+git branch base
+cat > tools/family.py <<'PYTHON'
+"""Counts family flags."""
+
+
+def count(rows):
+    total = 0  # running count
+    for row in rows:
+        if row.startswith("FAMILY:"):
+            total += 1
+    return total
+
+
+if __name__ == "__main__":
+    print(count(["FAMILY:a"]))
+PYTHON
+cat > tools/tests/test_family.py <<'PYTHON'
+import importlib.util
+from pathlib import Path
+import unittest
+
+SPEC = importlib.util.spec_from_file_location("family", Path(__file__).resolve().parents[1] / "family.py")
+family = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(family)
+
+
+class FamilyTests(unittest.TestCase):
+    def test_counts(self):
+        self.assertGreaterEqual(family.count(["FAMILY:a", "FAMILY:b", "x"]), 1)
+PYTHON
+expect 0 "tools/family.py:8: warning: mutant survived: 1 -> 2 (tests: tools/tests/test_family.py)" --python
+sed -i.bak 's/self.assertGreaterEqual(family.count(\["FAMILY:a", "FAMILY:b", "x"\]), 1)/self.assertEqual(family.count(["FAMILY:a", "FAMILY:b", "x"]), 2)/' tools/tests/test_family.py
+rm tools/tests/test_family.py.bak
+expect 0 "2 mutants, 2 killed, 0 survived" --python
+
+# A test package that reaches its module through helpers.py, as the skills do.
+printf 'LIMIT = 3\n\n\ndef over(value):\n    return value > LIMIT\n' > skill/core.py
+touch skill/tests/__init__.py
+printf 'import importlib\nimport sys\nfrom pathlib import Path\n\n\ndef load():\n    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))\n    return importlib.import_module("core")\n' > skill/tests/helpers.py
+printf 'import unittest\n\nfrom .helpers import load\n\n\nclass CoreTests(unittest.TestCase):\n    def test_over(self):\n        self.assertTrue(load().over(5))\n' > skill/tests/test_core.py
+expect 0 "skill/core.py:5: warning: mutant survived: > -> >= (tests: skill/tests/test_core.py)" --python
+expect 0 "4 mutants, 3 killed, 1 survived" --python
+if [ -n "$(find . -name __pycache__ -not -path './.git/*')" ]; then
+  echo "::error::the Python mutant run left __pycache__ in the folder"
+  exit 1
+fi
 echo "mutants self-test: ok"
