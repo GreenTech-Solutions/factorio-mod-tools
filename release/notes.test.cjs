@@ -209,6 +209,30 @@ test("fragment validation reports invalid names, empty files, prefixed entries, 
   assert(!errors.some((error) => error.includes("README.md")));
 });
 
+test("fragment validation rejects trailing periods and semicolons in entries", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "fragment-punctuation-"));
+  const dir = join(cwd, "changes");
+  await mkdir(dir);
+  await writeFile(join(dir, "punctuation.feature"), [
+    "Ends with a period.",
+    "Ends with a period and spaces.   ",
+    "Ends with an ellipsis...",
+    "Contains a semicolon; inside",
+    "Version 0.3.13 is mentioned with razi-report.txt and E.A.R.S. mid-sentence",
+    "# Comment with a period. semicolon; and ellipsis...",
+    "",
+  ].join("\n"));
+  await writeFile(join(dir, "README.md"), "README ends with a period. and has a semicolon;...\n");
+
+  const errors = await validateFragments(dir);
+  assert.deepStrictEqual(errors, [
+    "punctuation.feature: line 1 ends with a period",
+    "punctuation.feature: line 2 ends with a period",
+    "punctuation.feature: line 3 ends with a period",
+    "punctuation.feature: line 4 contains a semicolon",
+  ]);
+});
+
 test("the fragments CLI exits non-zero and prints validation errors", async () => {
   const cwd = await mkdtemp(join(tmpdir(), "fragment-cli-"));
   const dir = join(cwd, "changes");

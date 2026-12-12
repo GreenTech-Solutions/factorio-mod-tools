@@ -206,8 +206,9 @@ The release commit empties the file back to its comment lines. The file holds wh
 ### Changelog fragments
 
 Put one file per release note in `changes/`, named `changes/<name>.<type>`. Use a lowercase name made of letters,
-digits and hyphens. Each non-empty line is one entry; leave off the `-` prefix, which the release adds. `README.md` in
-the directory is for instructions and is not treated as a fragment.
+digits and hyphens. Each non-empty line is one entry; leave off the `-` prefix, which the release adds, and do not end an
+entry with a period or include a semicolon. `README.md` in the directory is for instructions and is not treated as a
+fragment.
 
 | Type | Changelog category |
 | --- | --- |
