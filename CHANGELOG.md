@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.8.0](https://github.com/GreenTech-Solutions/factorio-mod-tools/compare/v1.7.1...v1.8.0) (2026-12-12)
+
+
+### Features
+
+* **check:** new runtime functions type their parameters ([b3c7f84](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/b3c7f849422a4cb38d59ecab5ed395301dccd2ae))
+* **check:** new runtime functions type their parameters, so emmylua_check sees the fields they use ([144483e](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/144483e86b7b9e4c0992cbc9a833cbc0495bc8ab))
+* **notes:** fragment entries fail with a trailing period or a semicolon ([bd2992d](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/bd2992d7249b532ea78d1d43c71d551420eafeb7))
+* **notes:** fragment entries fail with a trailing period or a semicolon ([3e66b36](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/3e66b36ebcd4f364ee2df87bec67f688b9a54f42))
+
 ## [1.7.1](https://github.com/GreenTech-Solutions/factorio-mod-tools/compare/v1.7.0...v1.7.1) (2026-12-08)
 
 
