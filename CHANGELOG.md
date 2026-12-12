@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.10.0](https://github.com/GreenTech-Solutions/factorio-mod-tools/compare/v1.9.0...v1.10.0) (2026-12-12)
+
+
+### Features
+
+* **check:** check-mutants.py --python mutates the changed lines of Python tools and runs their test_*.py ([7ccbcd1](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/7ccbcd15d0fad687d31065f2b632070223f64605))
+* **check:** check-mutants.py --python mutates the changed lines of Python tools and runs their test_*.py ([28a7c12](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/28a7c1299df4d52f0073c059dec4c6d63b61690a))
+
 ## [1.9.0](https://github.com/GreenTech-Solutions/factorio-mod-tools/compare/v1.8.0...v1.9.0) (2026-12-12)
 
 
