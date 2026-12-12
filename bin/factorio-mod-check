@@ -2,6 +2,8 @@
 # Checks the Factorio mod in the current directory, or in the given one, the same way CI does.
 # Link it into PATH once: ln -s "$PWD/bin/factorio-mod-check" ~/.local/bin/
 #   factorio-mod-check [mod directory]
+#   factorio-mod-check --mutants [mod directory]           also report mutants of the changed lines the tests miss
+#   factorio-mod-check --mutants=strict [mod directory]    the same, and a surviving mutant fails the check
 #   factorio-mod-check --setup              install or update the toolchain (lua/setup.sh)
 set -euo pipefail
 

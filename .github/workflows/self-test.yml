@@ -17,7 +17,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Shellcheck
-        run: shellcheck -x lua/*.sh bin/factorio-mod-check load/run.sh test/param-types-test.sh
+        run: shellcheck -x lua/*.sh bin/factorio-mod-check load/run.sh test/param-types-test.sh test/mutants-test.sh
       - name: Check the good mod
         uses: ./
         with:
@@ -59,6 +59,8 @@ jobs:
           exit 1
       - name: Self-test of the parameter type check
         run: test/param-types-test.sh
+      - name: Self-test of the mutant check
+        run: test/mutants-test.sh
       - name: Unit test of migrated_storage.lua
         run: ~/.local/share/factorio-lua/5.2/bin/lua test/migrated_storage_test.lua
       - name: Log check

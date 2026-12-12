@@ -9,7 +9,7 @@ mod at once is a large change, so this check holds only new code to it.
 
 New code is what the mod's git repository has on top of the base: committed, uncommitted and untracked files. The
 base is $FACTORIO_MOD_CHECK_BASE, else origin/$GITHUB_BASE_REF (the target of a pull request, which action.yml
-fetches), else origin/dev, else origin/HEAD. The diff starts at the merge base with it, or at the base itself when
+fetches), else origin/dev, else origin/HEAD (lua/git_diff.py). The diff starts at the merge base with it, or at the base itself when
 the history is too shallow for a merge base (the merge commit CI checks out). No git repository or no base: the
 check is skipped with a note.
 
@@ -23,8 +23,10 @@ Prints file:line: error: message and exits 1 on any parameter without a type.
 """
 import os
 import re
-import subprocess
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from git_diff import added_lines, base_ref, git  # noqa: E402
 
 SKIP_DIRS = ("tests", "test", "spec", "prototypes", "node_modules", ".git")
 DATA_FILE = re.compile(r"^(data|settings)(-updates|-final-fixes)?\.lua$")
@@ -33,26 +35,6 @@ FUNCTION = re.compile(
     r"|(?P<name2>[\w.\[\]\"']+)\s*=\s*function\s*\((?P<params2>[^)]*)\))"
 )
 PARAM_DOC = re.compile(r"^\s*---\s*@param\s+(?P<name>[\w.]+)\??\s+\S")
-HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(?P<start>\d+)(?:,(?P<count>\d+))? @@")
-
-
-def git(mod, *args):
-    result = subprocess.run(["git", "-C", mod, *args], capture_output=True, text=True)
-    return result.returncode, result.stdout
-
-
-def base_ref(mod):
-    candidates = []
-    if os.environ.get("FACTORIO_MOD_CHECK_BASE"):
-        candidates.append(os.environ["FACTORIO_MOD_CHECK_BASE"])
-    if os.environ.get("GITHUB_BASE_REF"):
-        candidates.append("origin/" + os.environ["GITHUB_BASE_REF"])
-    candidates += ["origin/dev", "origin/HEAD"]
-    for ref in candidates:
-        code, _ = git(mod, "rev-parse", "--verify", "--quiet", ref + "^{commit}")
-        if code == 0:
-            return ref
-    return None
 
 
 def checked(path):
@@ -60,34 +42,6 @@ def checked(path):
     if parts[0] in SKIP_DIRS or not path.endswith(".lua"):
         return False
     return not (len(parts) == 1 and DATA_FILE.match(parts[0]))
-
-
-def added_lines(mod, base):
-    """{path relative to the mod: set of added line numbers, or None for a whole new file}."""
-    code, merge_base = git(mod, "merge-base", base, "HEAD")
-    start = merge_base.strip() if code == 0 else base
-    code, diff = git(mod, "diff", "--relative", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", "-U0", "--diff-filter=AM", start, "--", ".")
-    if code != 0:
-        return None
-    result, path = {}, None
-    for line in diff.splitlines():
-        if line.startswith("+++ "):
-            path = line[6:] if line.startswith("+++ b/") else None
-            if path is not None and checked(path):
-                result.setdefault(path, set())
-            else:
-                path = None
-        elif path is not None:
-            hunk = HUNK.match(line)
-            if hunk:
-                first = int(hunk.group("start"))
-                count = int(hunk.group("count") or 1)
-                result[path].update(range(first, first + count))
-    _, untracked = git(mod, "ls-files", "--others", "--exclude-standard", "--", ".")
-    for path in untracked.splitlines():
-        if checked(path):
-            result[path] = None
-    return result
 
 
 def documented(lines, index):
@@ -130,7 +84,7 @@ def main():
     if base is None:
         print("param types: no base branch (FACTORIO_MOD_CHECK_BASE, origin/$GITHUB_BASE_REF, origin/dev, origin/HEAD), skipped")
         return 0
-    changes = added_lines(mod, base)
+    changes = added_lines(mod, base, checked)
     if changes is None:
         print(f"param types: git diff against {base} failed, skipped")
         return 0

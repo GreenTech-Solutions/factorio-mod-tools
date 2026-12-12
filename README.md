@@ -4,7 +4,7 @@ Check and release tooling shared by the GreenTech-Solutions Factorio mods, so ea
 
 | What | Where |
 | --- | --- |
-| Check: Lua 5.2 syntax, luacheck, `emmylua_check` against the Factorio API, `changelog.txt` format, `info.json`, sound and image paths, typed parameters of new functions | `action.yml`, `lua/` |
+| Check: Lua 5.2 syntax, luacheck, `emmylua_check` against the Factorio API, `changelog.txt` format, `info.json`, sound and image paths, typed parameters of new functions, on request mutants of the changed lines | `action.yml`, `lua/` |
 | Load a mod and its portal dependencies in headless Factorio | `load/action.yml`, `load/` |
 | Release: semantic-release with semantic-release-factorio (version, `changelog.txt`, `info.json`, mod portal upload, GitHub release) | `release/action.yml`, `release/config.cjs` |
 | The same check locally | `bin/factorio-mod-check` |
@@ -71,6 +71,44 @@ What it runs, in order; every step runs, and the job fails if any of them fails:
    handlers, callbacks) are not checked, nor data stage and test code: the top-level `data*.lua` and `settings*.lua`,
    `prototypes/`, `tests/`, `test/` and `spec/`. Without git or a base the check is skipped with a note; a push run
    (no pull request) has no base after a shallow checkout.
+
+### Mutants: tests that pass broken code
+
+`factorio-mod-check --mutants` (the action: `mutants: warn`) adds [`lua/check-mutants.py`](lua/check-mutants.py). A
+test that stays green when the code it covers is broken checks less than it seems to: it compares tables by reference,
+takes the value the code sets as the value it started with, or checks a count with `>= 1`. The check breaks each
+changed line of a Lua module once and runs the `tests/lua/test_*.lua` that load that module, directly or through
+other modules of the mod. A mutant they all pass is reported:
+
+```text
+prototypes/balance/planet-muluna/space_telescope_cost.lua:25: warning: mutant survived: delete "telescope.unit.time = 60" (tests: tests/lua/test_muluna_space_telescope_cost.lua)
+mutants: against origin/dev, 9 mutants, 8 killed, 1 survived, 0 invalid, 0 not checked, 0 modules without tests
+```
+
+- Changed lines are the added lines on top of the same base as the parameter type check, outside `tests/`, `test/`
+  and `spec/`. `--base REF` of the script overrides it.
+- One mutant per line, the first that applies: delete a one-line assignment, swap `==` and `~=`, turn `<` into `<=`
+  (and `<=` into `<`, the same for `>`), add 1 to the first number, swap `true` and `false`, swap `and` and `or`.
+  Comments, strings and lines that call `log`, `error`, `assert` or `print` are left alone. A mutant that does not
+  compile is counted as invalid.
+- At most 50 mutants and 300 seconds per run (`--max-mutants`, `--max-seconds` of the script), 60 seconds per test
+  run. The rest is reported as not checked. A test that fails without mutants is left out with a warning. A changed
+  module that no test loads is named on a line of its own.
+- The mutants run in a copy of the mod in a temporary folder, and the mod never changes. The interpreter is `$LUA`, else
+  Lua 5.2 of the toolchain. The tests run from the root of the copy with the environment of the call, so set what
+  the mod's own test runner sets (`LUA_INIT` and the like) on the step. A value that starts with `../` or `@../` is
+  made absolute against the mod folder.
+- A survivor is a warning and leaves the exit code alone. `--mutants=strict` (the action: `mutants: strict`) makes
+  it an error.
+
+```yaml
+      - name: Check the mod
+        uses: GreenTech-Solutions/factorio-mod-tools@v1
+        with:
+          mutants: warn
+        env:
+          LUA_INIT: "@tests/lua/bootstrap.lua"
+```
 
 The toolchain (Lua 5.2, luacheck, emmylua_check, the API library) is cached by the hash of `lua/versions.sh`.
 
