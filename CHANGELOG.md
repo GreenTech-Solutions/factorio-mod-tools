@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.9.0](https://github.com/GreenTech-Solutions/factorio-mod-tools/compare/v1.8.0...v1.9.0) (2026-12-12)
+
+
+### Features
+
+* **check:** --mutants mutates the changed lines and reports a mutant the tests do not catch ([7455b17](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/7455b17da0892ef6a199f6320bcb33e68c9a1987))
+* **check:** --mutants reports a mutant of the changed lines that the tests do not catch ([06515f5](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/06515f5946af3a5d675de6da797c7e8dea03f90b))
+
 ## [1.8.0](https://github.com/GreenTech-Solutions/factorio-mod-tools/compare/v1.7.1...v1.8.0) (2026-12-12)
 
 
