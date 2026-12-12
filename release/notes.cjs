@@ -211,9 +211,13 @@ async function validateFragments(dir) {
     if (!entries.length) errors.push(`${file}: file has no entries`);
     sourceLines.forEach((line, index) => {
       if (line.startsWith("#")) return;
+      const trimmedLine = line.trimEnd();
       if (line.includes("\t")) errors.push(`${file}: line ${index + 1} contains a tab`);
-      if (line.trimEnd() !== "" && (line.startsWith("-") || line.startsWith(" ")))
+      if (trimmedLine === "") return;
+      if (line.startsWith("-") || line.startsWith(" "))
         errors.push(`${file}: line ${index + 1} must not start with '-' or a space`);
+      if (trimmedLine.endsWith(".")) errors.push(`${file}: line ${index + 1} ends with a period`);
+      if (line.includes(";")) errors.push(`${file}: line ${index + 1} contains a semicolon`);
     });
   }
   return errors;
