@@ -101,6 +101,12 @@ mutants: against origin/dev, 9 mutants, 8 killed, 1 survived, 0 invalid, 0 not c
 - A survivor is a warning and leaves the exit code alone. `--mutants=strict` (the action: `mutants: strict`) makes
   it an error.
 
+`lua/check-mutants.py --python [--base REF] [folder]` does the same for Python tools and their `test_*.py`: one
+mutant per changed line of a `.py` file (a deleted assignment becomes `pass`, `!=` stands for `~=`, `True` and
+`False`), run against the `test_*.py` of the same project that name the module, directly or through a `helpers.py`.
+Each test runs as `python3 -m unittest discover` for that one file. It is not part of `factorio-mod-check`: a
+repository calls the script itself.
+
 ```yaml
       - name: Check the mod
         uses: GreenTech-Solutions/factorio-mod-tools@v1

@@ -6,7 +6,7 @@ reference, takes the value the code sets as the value it started with, or checks
 found by breaking the code on purpose. This check makes one small change (a mutant) on each changed line and runs the
 tests that load that module. A mutant all of them pass is a finding.
 
-  lua/check-mutants.py [--base REF] [--strict] [--max-mutants 50] [--max-seconds 300] [mod directory]
+  lua/check-mutants.py [--python] [--base REF] [--strict] [--max-mutants 50] [--max-seconds 300] [mod directory]
 
 Changed lines are the added lines of .lua files on top of the base (lua/git_diff.py: --base, else
 $FACTORIO_MOD_CHECK_BASE, else the branch a pull request goes into, else origin/dev, else origin/HEAD), outside the
@@ -31,6 +31,14 @@ folder, since the copy lives elsewhere. Each test run has 60 seconds, and a test
 At most --max-mutants mutants and --max-seconds seconds per run, in file and line order. The rest is reported as not
 checked. A surviving mutant prints file:line: warning: mutant survived: <mutant> (tests: …), with --strict error:
 and exit 1. Without git, a base or tests/lua/test_*.lua the check is skipped with a note.
+
+--python does the same for the Python tools of a repository: the changed lines of .py files (not test_*.py and not in
+a tests/, test/ or spec/ folder) and the test_*.py files git knows. The mutations are the same, with != for ~=, True
+and False, and a deleted assignment becomes pass. Lines that print, log, raise, assert, import or test __name__ are left
+alone. A test covers the .py files of its project (the folder above tests/, else its own folder) that it names,
+directly or through files it names: import scan, spec_from_file_location(".../loops-diff.py") and a helpers.py that
+imports the module all count. Each test runs as python3 -m unittest discover for that one file, from the top of its
+package. The copy holds only the files git knows, so a pack folder with game mods next to its tools stays cheap.
 """
 import argparse
 import glob
@@ -236,9 +244,160 @@ def compiles(lua, path):
     return result.returncode == 0
 
 
+PY_SKIP_PARTS = {"tests", "test", "spec", "node_modules", ".git", "__pycache__"}
+PY_ASSIGNMENT = re.compile(r"^\s*" + TARGET + r"(?:\s*,\s*" + TARGET + r")*\s*(?::[^=]+)?=(?!=)")
+PY_KEYWORD_START = re.compile(r"^\s*(?:if|elif|else|for|while|with|def|class|return|try|except|finally|yield|async|await|"
+                              r"lambda|match|case)\b")
+PY_SKIP = re.compile(r"\b(?:print|raise|assert|import|del|global|nonlocal)\b|\blog(?:ger|ging)?\.|__name__|^\s*@")
+PY_OPEN_END = re.compile(r"(?:[,(\[{=+\-*/%<>|&\\:.]|\b(?:and|or|not|in|is|lambda|else))\s*$")
+PY_COMPARE = re.compile(r"<=|>=|(?<![<>\-])[<>](?![<>=])")
+
+
+def py_checked(path):
+    parts = path.split("/")
+    name = parts[-1]
+    return (path.endswith(".py") and not name.startswith("test_") and name != "conftest.py"
+            and not set(parts[:-1]) & PY_SKIP_PARTS)
+
+
+def py_mask(text):
+    """Python source with comments replaced by COMMENT_FILL and strings by STRING_FILL, newlines kept."""
+    out, i, n = [], 0, len(text)
+    while i < n:
+        c = text[i]
+        if c == "#":
+            end = text.find("\n", i)
+            end = n if end < 0 else end
+            out.append(COMMENT_FILL * (end - i))
+            i = end
+        elif c in "\"'":
+            quote = c * 3 if text.startswith(c * 3, i) else c
+            j = i + len(quote)
+            while j < n and not text.startswith(quote, j) and (len(quote) == 3 or text[j] != "\n"):
+                j += 2 if text[j] == "\\" else 1
+            j = min(j + len(quote), n)
+            out.append(re.sub(r"[^\n]", STRING_FILL, text[i:j]))
+            i = j
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out)
+
+
+def py_mutate(line, code):
+    """(mutated line, description) for the first mutation that applies to a Python line, or None."""
+    bare = code.replace(COMMENT_FILL, "").replace(STRING_FILL, "").strip()
+    if not bare or PY_SKIP.search(code):
+        return None
+    if (not PY_KEYWORD_START.match(code) and PY_ASSIGNMENT.match(code) and balanced(code)
+            and not PY_OPEN_END.search(code.rstrip(COMMENT_FILL + " \t"))):
+        return re.match(r"\s*", line).group() + "pass", f'delete "{short(line)}"'
+
+    def at(match, new, description):
+        return line[:match.start()] + new + line[match.end():], description
+
+    match = re.search(r"==|!=", code)
+    if match:
+        new = "!=" if match.group() == "==" else "=="
+        return at(match, new, f"{match.group()} -> {new}")
+    match = PY_COMPARE.search(code)
+    if match:
+        new = {"<=": "<", ">=": ">", "<": "<=", ">": ">="}[match.group()]
+        return at(match, new, f"{match.group()} -> {new}")
+    match = NUMBER.search(code)
+    if match:
+        old = match.group(1)
+        new = str(int(old) + 1) if "." not in old else repr(float(old) + 1)
+        return at(match, new, f"{old} -> {new}")
+    match = re.search(r"\b(?:True|False)\b", code)
+    if match:
+        new = "False" if match.group() == "True" else "True"
+        return at(match, new, f"{match.group()} -> {new}")
+    match = re.search(r"\b(?:and|or)\b", code)
+    if match:
+        new = "or" if match.group() == "and" else "and"
+        return at(match, new, f"{match.group()} -> {new}")
+    return None
+
+
+def listed_files(mod):
+    """Files git knows in the folder: tracked ones, and untracked ones that are not ignored."""
+    _, out = git(mod, "ls-files", "-co", "--exclude-standard", "--", ".")
+    return sorted(set(out.splitlines()))
+
+
+def py_project(test):
+    folder = os.path.dirname(test)
+    return os.path.dirname(folder) if os.path.basename(folder) in ("tests", "test") else folder
+
+
+def py_covering(mod, tests, files):
+    """{test: the .py files of its project that it names, directly or through other files it names}."""
+    texts = {}
+
+    def text_of(path):
+        if path not in texts:
+            with open(os.path.join(mod, path), encoding="utf-8", errors="replace") as handle:
+                texts[path] = handle.read()
+        return texts[path]
+
+    result = {}
+    python = [path for path in files if path.endswith(".py") and os.path.isfile(os.path.join(mod, path))]
+    for test in tests:
+        project = py_project(test)
+        local = [path for path in python if project == "" or path.startswith(project + "/")]
+        stems = {path: re.compile(r"(?<![\w-])" + re.escape(os.path.basename(path)[:-3]) + r"(?![\w-])")
+                 for path in local}
+        seen, stack = set(), [test]
+        while stack:
+            text = text_of(stack.pop())
+            for path, stem in stems.items():
+                if path not in seen and path != test and stem.search(text):
+                    seen.add(path)
+                    stack.append(path)
+        result[test] = seen
+    return result
+
+
+def run_py_test(copy, env, test, seconds):
+    folder = os.path.dirname(test) or "."
+    top = folder
+    while top != "." and os.path.isfile(os.path.join(copy, top, "__init__.py")):
+        top = os.path.dirname(top) or "."
+    try:
+        result = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", folder, "-t", top, "-p",
+                                 os.path.basename(test)], cwd=copy, env=env, stdin=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=max(1, seconds))
+        return result.returncode == 0
+    except subprocess.TimeoutExpired:
+        return False
+
+
+def py_compiles(path):
+    try:
+        with open(path, encoding="utf-8") as handle:
+            compile(handle.read(), path, "exec")
+        return True
+    except (SyntaxError, ValueError):
+        return False
+
+
+def copy_listed(mod, copy, files):
+    for path in files:
+        source, target = os.path.join(mod, path), os.path.join(copy, path)
+        if not os.path.lexists(source):
+            continue
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        if os.path.islink(source):
+            os.symlink(os.readlink(source), target)
+        elif os.path.isfile(source):
+            shutil.copy2(source, target)
+
+
 def main():
-    parser = argparse.ArgumentParser(description="Report mutants of the changed Lua lines that the tests do not catch.")
+    parser = argparse.ArgumentParser(description="Report mutants of the changed lines that the tests do not catch.")
     parser.add_argument("mod", nargs="?", default=".")
+    parser.add_argument("--python", action="store_true", help="Python modules and their test_*.py instead of Lua")
     parser.add_argument("--base")
     parser.add_argument("--strict", action="store_true")
     parser.add_argument("--max-mutants", type=int, default=50)
@@ -251,27 +410,50 @@ def main():
     if code != 0:
         print("mutants: not a git repository, skipped")
         return 0
-    tests = sorted(os.path.relpath(path, mod).replace(os.sep, "/") for path in glob.glob(os.path.join(mod, TEST_GLOB)))
+    if args.python:
+        files = listed_files(mod)
+        tests = [path for path in files if os.path.basename(path).startswith("test_") and path.endswith(".py")
+                 and os.path.isfile(os.path.join(mod, path))]
+        pattern = "test_*.py"
+    else:
+        tests = sorted(os.path.relpath(path, mod).replace(os.sep, "/") for path in glob.glob(os.path.join(mod, TEST_GLOB)))
+        pattern = TEST_GLOB
     if not tests:
-        print(f"mutants: no {TEST_GLOB}, skipped")
+        print(f"mutants: no {pattern}, skipped")
         return 0
     base = base_ref(mod, args.base)
     if base is None:
         print("mutants: no base branch (--base, FACTORIO_MOD_CHECK_BASE, origin/$GITHUB_BASE_REF, origin/dev, origin/HEAD), skipped")
         return 0
-    changes = added_lines(mod, base, checked)
+    changes = added_lines(mod, base, py_checked if args.python else checked)
     if changes is None:
         print(f"mutants: git diff against {base} failed, skipped")
         return 0
 
     lua = os.environ.get("LUA") or os.path.join(
         os.environ.get("FACTORIO_LUA_HOME", os.path.expanduser("~/.local/share/factorio-lua")), "5.2", "bin", "lua")
-    if not os.access(lua, os.X_OK) and not shutil.which(lua):
-        print(f"mutants: error: no Lua interpreter at {lua}, set LUA or run lua/setup.sh")
-        return 1
+    if args.python:
+        covering = py_covering(mod, tests, files)
+        mask, mutate_line = py_mask, py_mutate
 
-    graph = require_graph(mod, lua_files(mod))
-    covering = {test: closure(graph, test) for test in tests}
+        def run(copy, env, test, seconds):
+            return run_py_test(copy, env, test, seconds)
+
+        def valid(path):
+            return py_compiles(path)
+    else:
+        if not os.access(lua, os.X_OK) and not shutil.which(lua):
+            print(f"mutants: error: no Lua interpreter at {lua}, set LUA or run lua/setup.sh")
+            return 1
+        graph = require_graph(mod, lua_files(mod))
+        covering = {test: closure(graph, test) for test in tests}
+        mask, mutate_line = code_mask, mutate
+
+        def run(copy, env, test, seconds):
+            return run_test(lua, copy, env, test, seconds)
+
+        def valid(path):
+            return compiles(lua, path)
     plan, untested = [], []
     for path in sorted(changes):
         if not os.path.isfile(os.path.join(mod, path)):
@@ -279,12 +461,12 @@ def main():
         own_tests = [test for test in tests if path in covering[test]]
         with open(os.path.join(mod, path), encoding="utf-8", errors="replace") as handle:
             text = handle.read()
-        lines, codes = text.split("\n"), code_mask(text).split("\n")
+        lines, codes = text.split("\n"), mask(text).split("\n")
         mutants = []
         for index, line in enumerate(lines):
             if changes[path] is not None and index + 1 not in changes[path]:
                 continue
-            mutant = mutate(line, codes[index])
+            mutant = mutate_line(line, codes[index])
             if mutant:
                 mutants.append((index, mutant))
         if not mutants:
@@ -298,15 +480,19 @@ def main():
     killed = survived = invalid = tried = 0
     pending = sum(len(entry[4]) for entry in plan)
     env = test_env(mod)
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
     work = tempfile.mkdtemp(prefix="mutants-")
     try:
         copy = os.path.join(work, os.path.basename(mod))
-        shutil.copytree(mod, copy, symlinks=True, ignore=shutil.ignore_patterns(".git", "node_modules"))
+        if args.python:
+            copy_listed(mod, copy, files)
+        else:
+            shutil.copytree(mod, copy, symlinks=True, ignore=shutil.ignore_patterns(".git", "node_modules"))
         green = {}
         for path, text, lines, own_tests, mutants in plan:
             for test in own_tests:
                 if test not in green:
-                    green[test] = run_test(lua, copy, env, test, TEST_SECONDS)
+                    green[test] = run(copy, env, test, TEST_SECONDS)
                     if not green[test]:
                         print(f"{test}: warning: test fails without mutants, left out")
             own_tests = [test for test in own_tests if green[test]]
@@ -322,14 +508,14 @@ def main():
                 with open(target, "w", encoding="utf-8") as handle:
                     handle.write("\n".join(mutated))
                 try:
-                    if not compiles(lua, target):
+                    if not valid(target):
                         invalid += 1
                         continue
                     tried += 1
                     caught = False
                     for test in own_tests:
                         remaining = args.max_seconds - (time.monotonic() - started)
-                        if not run_test(lua, copy, env, test, min(TEST_SECONDS, remaining)):
+                        if not run(copy, env, test, min(TEST_SECONDS, remaining)):
                             caught = True
                             break
                     if caught:
