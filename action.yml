@@ -1,9 +1,12 @@
 name: Factorio mod check
-description: Lua 5.2 syntax, luacheck, emmylua_check against the Factorio API, typed parameters of new functions, the changelog.txt format, info.json and the sound and image paths of a Factorio mod
+description: Lua 5.2 syntax, luacheck, emmylua_check against the Factorio API, typed parameters of new functions, the changelog.txt format, info.json, the sound and image paths and, on request, mutants of the changed lines of a Factorio mod
 inputs:
   path:
     description: Mod directory, relative to the workspace
     default: "."
+  mutants:
+    description: "warn or strict: mutate the changed Lua lines and run the tests/lua/test_*.lua that load them. A mutant the tests pass is a warning, or with strict an error. Empty (default): no mutants. The tests run with the environment of the step (LUA_INIT and the like)"
+    default: ""
 runs:
   using: composite
   steps:
@@ -27,7 +30,7 @@ runs:
       if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
       run: '"$GITHUB_ACTION_PATH/lua/setup.sh"'
-    # lua/check-param-types.py holds only new code to typed parameters: it needs the branch the pull request goes into
+    # lua/check-param-types.py and lua/check-mutants.py look only at new code: they need the branch the pull request goes into
     - name: Fetch the pull request base
       if: github.event_name == 'pull_request'
       shell: bash
@@ -40,4 +43,12 @@ runs:
       shell: bash
       env:
         MOD_PATH: ${{ inputs.path }}
-      run: '"$GITHUB_ACTION_PATH/lua/check.sh" "$GITHUB_WORKSPACE/$MOD_PATH"'
+        MUTANTS: ${{ inputs.mutants }}
+      run: |
+        case "$MUTANTS" in
+          "") flag=() ;;
+          warn) flag=(--mutants) ;;
+          strict) flag=(--mutants=strict) ;;
+          *) echo "::error::mutants is warn, strict or empty, not $MUTANTS"; exit 1 ;;
+        esac
+        "$GITHUB_ACTION_PATH/lua/check.sh" "${flag[@]}" "$GITHUB_WORKSPACE/$MOD_PATH"
