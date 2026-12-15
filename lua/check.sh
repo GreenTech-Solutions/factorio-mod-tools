@@ -37,17 +37,24 @@ fi
 cd "$mod" || exit 1
 status=0
 
-files=0
-failed=0
+# find does not follow symlinks. A test cache that links back to the mod (razi-protocol's .load) would make
+# luacheck, which walks "." through symlinks, recurse until it runs out of memory, so luacheck gets this list too.
+lua_files=()
 while IFS= read -r -d '' file; do
-  files=$((files + 1))
-  if ! "$bin/luac" -p -- "$file"; then failed=$((failed + 1)); fi
+  lua_files+=("$file")
 done < <(find . -name '*.lua' -not -path './node_modules/*' -not -path './.git/*' -print0)
+files=${#lua_files[@]}
+failed=0
+for file in ${lua_files[@]+"${lua_files[@]}"}; do
+  if ! "$bin/luac" -p -- "$file"; then failed=$((failed + 1)); fi
+done
 rm -f luac.out
 echo "syntax (Lua 5.2): $files files, $failed failed"
 [ "$failed" -eq 0 ] || status=1
 
-"$bin/luacheck" --no-color --formatter plain --config "$here/luacheckrc.lua" . || status=1
+if [ "$files" -gt 0 ]; then
+  "$bin/luacheck" --no-color --formatter plain --config "$here/luacheckrc.lua" -- "${lua_files[@]}" || status=1
+fi
 echo "luacheck: done"
 
 config=$(mktemp)

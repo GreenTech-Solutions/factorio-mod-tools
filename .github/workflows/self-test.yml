@@ -22,6 +22,15 @@ jobs:
         uses: ./
         with:
           path: test/good-mod
+      # a test cache with links back to the mod (razi-protocol's .load) made luacheck recurse until it ran out of memory
+      - name: Links back to the mod do not make the check recurse
+        run: |
+          mod="$RUNNER_TEMP/linked-mod"
+          cp -R test/good-mod "$mod"
+          mkdir -p "$mod/.load/normal/mods" "$mod/.load/nightmare/mods"
+          ln -s "$mod" "$mod/.load/normal/mods/self"
+          ln -s "$mod" "$mod/.load/nightmare/mods/self"
+          timeout 300 lua/check.sh "$mod"
       - name: Check the bad mod
         id: bad
         continue-on-error: true
