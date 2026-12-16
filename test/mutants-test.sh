@@ -169,13 +169,13 @@ expect 0 'mutant survived: drop "and b"'
 expect 0 'mutant survived: drop "or 32 / size"'
 expect 0 'mutant survived: delete call "M.apply(t)"'
 expect 0 'mutant survived: drop not'
-condition_line="$(rg -n '^\s*if a == "x" and b then' lib/new_mutants.lua | cut -d: -f1)"
-both_line="$(rg -n '^\s*if a and b then' lib/new_mutants.lua | cut -d: -f1)"
-scale_line="$(rg -n '^\s*local s = first.scale or' lib/new_mutants.lua | cut -d: -f1)"
-call_line="$(rg -n '^\s*M\.apply\(t\)$' lib/new_mutants.lua | cut -d: -f1)"
-not_line="$(rg -n '^\s*local visible = not enabled' lib/new_mutants.lua | cut -d: -f1)"
-grouped_line="$(rg -n '^\s*local value = \(a and b\) or c' lib/new_mutants.lua | cut -d: -f1)"
-text_line="$(rg -n '^\s*local value = "words and or in a string"' lib/new_mutants.lua | cut -d: -f1)"
+condition_line="$(grep -nE '^[[:space:]]*if a == "x" and b then' lib/new_mutants.lua | cut -d: -f1)"
+both_line="$(grep -nE '^[[:space:]]*if a and b then' lib/new_mutants.lua | cut -d: -f1)"
+scale_line="$(grep -nE '^[[:space:]]*local s = first.scale or' lib/new_mutants.lua | cut -d: -f1)"
+call_line="$(grep -nE '^[[:space:]]*M\.apply\(t\)$' lib/new_mutants.lua | cut -d: -f1)"
+not_line="$(grep -nE '^[[:space:]]*local visible = not enabled' lib/new_mutants.lua | cut -d: -f1)"
+grouped_line="$(grep -nE '^[[:space:]]*local value = \(a and b\) or c' lib/new_mutants.lua | cut -d: -f1)"
+text_line="$(grep -nE '^[[:space:]]*local value = "words and or in a string"' lib/new_mutants.lua | cut -d: -f1)"
 for location in "$condition_line" "$both_line" "$scale_line" "$call_line" "$not_line"; do
   if [[ "$LAST_OUTPUT" != *"lib/new_mutants.lua:$location: warning: mutant survived:"* ]]; then
     echo "::error::expected a surviving mutant on lib/new_mutants.lua:$location"
@@ -343,8 +343,8 @@ expect 0 'mutant survived: drop "and b"' --python
 expect 0 'mutant survived: drop "or 32 / size"' --python
 expect 0 'mutant survived: delete call "apply(state)"' --python
 expect 0 'mutant survived: drop not' --python
-py_grouped_line="$(rg -n '^\s+value = \(a and b\) or c' tools/family.py | cut -d: -f1)"
-py_text_line="$(rg -n '^\s+value = "words and or in a string"' tools/family.py | cut -d: -f1)"
+py_grouped_line="$(grep -nE '^[[:space:]]+value = \(a and b\) or c' tools/family.py | cut -d: -f1)"
+py_text_line="$(grep -nE '^[[:space:]]+value = "words and or in a string"' tools/family.py | cut -d: -f1)"
 if [[ "$LAST_OUTPUT" == *"tools/family.py:$py_grouped_line: warning: mutant survived: drop "* ||
    "$LAST_OUTPUT" == *"tools/family.py:$py_text_line: warning: mutant survived: drop "* ]]; then
   echo "::error::unexpected Python logical operand mutant on a masked/nested line"
