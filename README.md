@@ -76,9 +76,9 @@ What it runs, in order; every step runs, and the job fails if any of them fails:
 
 `factorio-mod-check --mutants` (the action: `mutants: warn`) adds [`lua/check-mutants.py`](lua/check-mutants.py). A
 test that stays green when the code it covers is broken checks less than it seems to: it compares tables by reference,
-takes the value the code sets as the value it started with, or checks a count with `>= 1`. The check breaks each
-changed line of a Lua module once and runs the `tests/lua/test_*.lua` that load that module, directly or through
-other modules of the mod. A mutant they all pass is reported:
+takes the value the code sets as the value it started with, or checks a count with `>= 1`. The check makes up to three
+changes to each changed line of a Lua module and runs the `tests/lua/test_*.lua` that load the module, directly or
+through other modules of the mod. A mutant they all pass is reported:
 
 ```text
 prototypes/balance/planet-muluna/space_telescope_cost.lua:25: warning: mutant survived: delete "telescope.unit.time = 60" (tests: tests/lua/test_muluna_space_telescope_cost.lua)
@@ -87,13 +87,17 @@ mutants: against origin/dev, 9 mutants, 8 killed, 1 survived, 0 invalid, 0 not c
 
 - Changed lines are the added lines on top of the same base as the parameter type check, outside `tests/`, `test/`
   and `spec/`. `--base REF` of the script overrides it.
-- One mutant per line, the first that applies: delete a one-line assignment, swap `==` and `~=`, turn `<` into `<=`
-  (and `<=` into `<`, the same for `>`), add 1 to the first number, swap `true` and `false`, swap `and` and `or`.
-  Comments, strings and lines that call `log`, `error`, `assert` or `print` are left alone. A mutant that does not
-  compile is counted as invalid.
-- At most 50 mutants and 300 seconds per run (`--max-mutants`, `--max-seconds` of the script), 60 seconds per test
-  run. The rest is reported as not checked. A test that fails without mutants is left out with a warning. A changed
-  module that no test loads is named on a line of its own.
+- Up to three mutants per line, in order: delete a one-line assignment, swap `==` and `~=`, turn `<` into `<=`
+  (and `<=` into `<`, the same for `>`), swap `and` and `or`, drop either operand in an unambiguous top-level chain
+  of `and` or `or`, add 1 to the first number, swap `true` and `false`, delete a line that is only a function or
+  method call (`delete call "…"`), and drop unary `not` (`drop not`). Operand drops preserve either side
+  (`drop "and b"`, `drop "a and"`); nested
+  logical expressions, mixed `and`/`or` precedence, and comma-separated expressions are skipped when an operand
+  boundary is unclear. Comments and strings do not supply operators. Lines that call `log`, `error`, `assert` or
+  `print` are left alone. A mutant that does not compile is counted as invalid.
+- At most 100 mutants by default and 300 seconds per run (`--max-mutants`, `--max-seconds` of the script), 60 seconds
+  per test run. The rest is reported as not checked. A test that fails without mutants is left out with a warning. A
+  changed module that no test loads is named on a line of its own.
 - The mutants run in a copy of the mod in a temporary folder, and the mod never changes. The interpreter is `$LUA`, else
   Lua 5.2 of the toolchain. The tests run from the root of the copy with the environment of the call, so set what
   the mod's own test runner sets (`LUA_INIT` and the like) on the step. A value that starts with `../` or `@../` is
@@ -101,11 +105,11 @@ mutants: against origin/dev, 9 mutants, 8 killed, 1 survived, 0 invalid, 0 not c
 - A survivor is a warning and leaves the exit code alone. `--mutants=strict` (the action: `mutants: strict`) makes
   it an error.
 
-`lua/check-mutants.py --python [--base REF] [folder]` does the same for Python tools and their `test_*.py`: one
-mutant per changed line of a `.py` file (a deleted assignment becomes `pass`, `!=` stands for `~=`, `True` and
-`False`), run against the `test_*.py` of the same project that name the module, directly or through a `helpers.py`.
-Each test runs as `python3 -m unittest discover` for that one file. It is not part of `factorio-mod-check`: a
-repository calls the script itself.
+`lua/check-mutants.py --python [--base REF] [folder]` applies the same list, up to three mutants per changed line of a
+`.py` file (a deleted assignment or call becomes `pass`, `!=` stands for `~=`, and `True` and `False` swap). They run
+against the `test_*.py` of the same project that name the module, directly or through a `helpers.py`. Each test runs
+as `python3 -m unittest discover` for that one file. It is not part of `factorio-mod-check`: a repository calls the
+script itself.
 
 ```yaml
       - name: Check the mod
