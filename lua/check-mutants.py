@@ -3,20 +3,23 @@
 
 A test that stays green when the code it covers is broken checks less than it seems to: it compares tables by
 reference, takes the value the code sets as the value it started with, or checks a count with >= 1. Such a test is
-found by breaking the code on purpose. This check makes one small change (a mutant) on each changed line and runs the
-tests that load that module. A mutant all of them pass is a finding.
+found by breaking the code on purpose. This check makes up to three small changes (mutants) on each changed line
+and runs the tests that load that module. A mutant all of them pass is a finding.
 
-  lua/check-mutants.py [--python] [--base REF] [--strict] [--max-mutants 50] [--max-seconds 300] [mod directory]
+  lua/check-mutants.py [--python] [--base REF] [--strict] [--max-mutants 100] [--max-seconds 300] [mod directory]
 
 Changed lines are the added lines of .lua files on top of the base (lua/git_diff.py: --base, else
 $FACTORIO_MOD_CHECK_BASE, else the branch a pull request goes into, else origin/dev, else origin/HEAD), outside the
-top-level tests/, test/ and spec/ folders. One mutant per line, the first of these that applies:
+top-level tests/, test/ and spec/ folders. Up to three mutants per line, in this order:
   - delete a one-line assignment (the line becomes empty)
   - == and ~= swap
   - <= becomes <, >= becomes >, < becomes <=, > becomes >=
+  - and and or swap
+  - drop either operand in an unambiguous top-level chain of and/or
   - the first number + 1
   - true and false swap
-  - and and or swap
+  - delete a line that is only a function or method call (description: delete call "…")
+  - drop unary not (description: drop not)
 Comments, strings and lines that call log, error, assert or print are left alone. A mutant that does not compile is
 counted as invalid, not as caught.
 
@@ -28,14 +31,15 @@ The tests run from the root of the copy with the caller's environment, as tests/
 and the like before the call. An environment value that starts with ../ or @../ is made absolute against the mod
 folder, since the copy lives elsewhere. Each test run has 60 seconds, and a test that takes longer catches the mutant.
 
-At most --max-mutants mutants and --max-seconds seconds per run, in file and line order. The rest is reported as not
-checked. A surviving mutant prints file:line: warning: mutant survived: <mutant> (tests: …), with --strict error:
+At most --max-mutants mutants (100 by default) and --max-seconds seconds per run, in file, line and mutation order.
+The rest is reported as not checked. A surviving mutant prints file:line: warning: mutant survived: <mutant> (tests: …), with --strict error:
 and exit 1. Without git, a base or tests/lua/test_*.lua the check is skipped with a note.
 
 --python does the same for the Python tools of a repository: the changed lines of .py files (not test_*.py and not in
-a tests/, test/ or spec/ folder) and the test_*.py files git knows. The mutations are the same, with != for ~=, True
-and False, and a deleted assignment becomes pass. Lines that print, log, raise, assert, import or test __name__ are left
-alone. A test covers the .py files of its project (the folder above tests/, else its own folder) that it names,
+a tests/, test/ or spec/ folder) and the test_*.py files git knows. It uses up to three mutants per line from the same
+list, with != for ~=, True and False, and a deleted assignment or call becomes pass. It also drops unary not. Lines
+that print, log, error, raise, assert, import or test __name__ are left alone. A test covers the .py files of its project
+(the folder above tests/, else its own folder) that it names,
 directly or through files it names: import scan, spec_from_file_location(".../loops-diff.py") and a helpers.py that
 imports the module all count. Each test runs as python3 -m unittest discover for that one file, from the top of its
 package. The copy holds only the files git knows, so a pack folder with game mods next to its tools stays cheap.
@@ -120,18 +124,246 @@ def balanced(code):
     return depth == 0
 
 
+def delimiters_balanced(code):
+    pairs = {"(": ")", "[": "]", "{": "}"}
+    stack = []
+    for c in code:
+        if c in "\0\1":
+            continue
+        if c in pairs:
+            stack.append(pairs[c])
+        elif c in ")]}":
+            if not stack or stack.pop() != c:
+                return False
+    return not stack
+
+
 def short(text, limit=60):
     text = text.strip()
     return text if len(text) <= limit else text[:limit - 1] + "…"
 
 
+def expression_span(code, python=False):
+    """The bounds of a single-line condition or expression, or None when its bounds are unclear."""
+    visible = code.replace(COMMENT_FILL, " ")
+    prefix = re.match(r"^\s*(?:if|elif|elseif|while|until)\b\s*", visible)
+
+    def top_level_tokens(pattern, start=0, end=None):
+        end = len(visible) if end is None else end
+        matches = []
+        stack = []
+        pairs = {"(": ")", "[": "]", "{": "}"}
+        i = start
+        while i < end:
+            c = visible[i]
+            if c in "\0\1":
+                i += 1
+                continue
+            if c in pairs:
+                stack.append(pairs[c])
+                i += 1
+                continue
+            if c in ")]}":
+                if not stack or stack.pop() != c:
+                    return None
+                i += 1
+                continue
+            match = pattern.match(visible, i, end)
+            if match:
+                matches.append((match.group(), match.start(), match.end(), len(stack)))
+                i = match.end()
+                continue
+            i += 1
+        if stack:
+            return None
+        return matches
+
+    if prefix:
+        start = prefix.end()
+        if not python and prefix.group().strip() == "until":
+            end = len(visible)
+        else:
+            stop_word = r"\b(?:then|do)\b" if not python else r":"
+            stops = top_level_tokens(re.compile(stop_word), start)
+            if stops is None or not stops:
+                return None
+            stops = [token for token in stops if token[3] == 0]
+            if not stops:
+                return None
+            end = stops[0][1]
+        while start < end and visible[start].isspace():
+            start += 1
+        while end > start and visible[end - 1].isspace():
+            end -= 1
+        return (start, end) if start < end else None
+
+    returned = re.match(r"^\s*return\b\s*", visible)
+    if returned:
+        start = returned.end()
+    else:
+        start = 0
+
+    # A plain assignment's right hand side is an expression too. Comparisons and
+    # augmented assignments are not assignment boundaries here.
+    assignments = top_level_tokens(re.compile(r"(?<![<>=!~:+*/%\-])=(?!=)"), start)
+    if assignments is None:
+        return None
+    assignments = [token for token in assignments if token[3] == 0]
+    if assignments:
+        start = assignments[0][2]
+
+    end = len(visible)
+    if not python:
+        if re.search(r"\bfunction\b", visible[start:]):
+            return None
+        terminator = r";|\bend\b"
+    else:
+        terminator = r";"
+    stops = top_level_tokens(re.compile(terminator), start)
+    if stops is None:
+        return None
+    stops = [token for token in stops if token[3] == 0]
+    if stops:
+        end = stops[0][1]
+    while start < end and visible[start].isspace():
+        start += 1
+    while end > start and (visible[end - 1].isspace() or visible[end - 1] == "\0"):
+        end -= 1
+    return (start, end) if start < end else None
+
+
+def logical_drop_mutants(line, code, python=False):
+    """Drop a logical operand only when the expression boundary is unambiguous."""
+    span = expression_span(code, python)
+    if not span:
+        return []
+    start, end = span
+    visible = code.replace(COMMENT_FILL, " ")
+    operators = []
+    pairs = {"(": ")", "[": "]", "{": "}"}
+    nesting = []
+    top_level_comma = False
+    i = start
+    while i < end:
+        c = visible[i]
+        if c in "\0\1":
+            i += 1
+            continue
+        if c in pairs:
+            nesting.append(pairs[c])
+            i += 1
+            continue
+        if c in ")]}":
+            if not nesting or nesting.pop() != c:
+                return []
+            i += 1
+            continue
+        if c == "," and not nesting:
+            top_level_comma = True
+        match = re.match(r"\b(?:and|or)\b", visible[i:end])
+        if match:
+            op_end = i + match.end()
+            operators.append((match.group(), i, op_end, len(nesting)))
+            i = op_end
+            continue
+        i += 1
+    if nesting or top_level_comma or not operators or any(op[3] for op in operators):
+        return []
+    # `and` and `or` have different precedence. A mixed expression is safe to
+    # leave alone; same-operator chains have clear term boundaries.
+    if len({op[0] for op in operators}) != 1:
+        return []
+
+    terms, cursor = [], start
+    for _, op_start, op_end, _ in operators:
+        term_start, term_end = cursor, op_start
+        while term_start < term_end and visible[term_start].isspace():
+            term_start += 1
+        while term_end > term_start and visible[term_end - 1].isspace():
+            term_end -= 1
+        if term_start == term_end:
+            return []
+        terms.append((term_start, term_end))
+        cursor = op_end
+    term_start, term_end = cursor, end
+    while term_start < term_end and visible[term_start].isspace():
+        term_start += 1
+    while term_end > term_start and visible[term_end - 1].isspace():
+        term_end -= 1
+    if term_start == term_end:
+        return []
+    terms.append((term_start, term_end))
+
+    result = []
+
+    def rewritten(kept_terms, kept_operators):
+        expression = line[kept_terms[0][0]:kept_terms[0][1]]
+        for index, operator_index in enumerate(kept_operators):
+            _, op_start, op_end, _ = operators[operator_index]
+            expression += " " + line[op_start:op_end] + " " + line[kept_terms[index + 1][0]:kept_terms[index + 1][1]]
+        return line[:start] + expression + line[end:]
+
+    for index, (_, op_start, op_end, _) in enumerate(operators):
+        right_end = terms[index + 1][1]
+        kept_terms = terms[:index + 1] + terms[index + 2:]
+        kept_operators = list(range(len(operators)))
+        kept_operators.pop(index)
+        result.append((rewritten(kept_terms, kept_operators), f'drop "{short(line[op_start:right_end])}"'))
+        left_start = terms[index][0]
+        kept_terms = terms[:index] + terms[index + 1:]
+        kept_operators = list(range(len(operators)))
+        kept_operators.pop(index)
+        result.append((rewritten(kept_terms, kept_operators), f'drop "{short(line[left_start:op_end])}"'))
+    return result
+
+
+CALL_IDENT = r"[A-Za-z_]\w*"
+CALL_BASE = rf"(?:{CALL_IDENT}|require\s*\([^()]*\))"
+CALL_PATH = re.compile(rf"{CALL_BASE}(?:\s*(?:\.\s*{CALL_IDENT}|:\s*{CALL_IDENT}|\[[^\]\n]*\]))*")
+
+
+def call_statement(code, python=False):
+    """Whether the visible line consists only of a complete named function/method call."""
+    bare = code.replace(COMMENT_FILL, " ").strip()
+    if not python:
+        bare = bare[:-1].rstrip() if bare.endswith(";") else bare
+    if not bare.endswith(")") or not delimiters_balanced(bare):
+        return False
+    depth = 0
+    opening = None
+    for i in range(len(bare) - 1, -1, -1):
+        if bare[i] == ")":
+            depth += 1
+        elif bare[i] == "(":
+            depth -= 1
+            if depth == 0:
+                opening = i
+                break
+            if depth < 0:
+                return False
+    return opening is not None and CALL_PATH.fullmatch(bare[:opening].rstrip()) is not None
+
+
+def unique_mutants(candidates):
+    result, seen = [], set()
+    for mutant in candidates:
+        if mutant[0] not in seen:
+            seen.add(mutant[0])
+            result.append(mutant)
+        if len(result) == 3:
+            break
+    return result
+
+
 def mutate(line, code):
-    """(mutated line, description) for the first mutation that applies to the line, or None."""
+    """Return up to three distinct (mutated line, description) pairs for a Lua line."""
     bare = code.replace(COMMENT_FILL, "").strip()
     if not bare or SKIP_CALL.search(code):
-        return None
+        return []
+    candidates = []
+
     if ASSIGNMENT.match(code) and balanced(code) and not OPEN_END.search(code.rstrip(COMMENT_FILL + " \t")):
-        return "", f'delete "{short(line)}"'
+        candidates.append(("", f'delete "{short(line)}"'))
 
     def at(match, new, description):
         return line[:match.start()] + new + line[match.end():], description
@@ -139,25 +371,33 @@ def mutate(line, code):
     match = re.search(r"==|~=", code)
     if match:
         new = "~=" if match.group() == "==" else "=="
-        return at(match, new, f"{match.group()} -> {new}")
+        candidates.append(at(match, new, f"{match.group()} -> {new}"))
     match = re.search(r"<=|>=|<|>", code)
     if match:
         new = {"<=": "<", ">=": ">", "<": "<=", ">": ">="}[match.group()]
-        return at(match, new, f"{match.group()} -> {new}")
+        candidates.append(at(match, new, f"{match.group()} -> {new}"))
+    match = re.search(r"\b(?:and|or)\b", code)
+    if match:
+        new = "or" if match.group() == "and" else "and"
+        candidates.append(at(match, new, f"{match.group()} -> {new}"))
+    candidates.extend(logical_drop_mutants(line, code))
     match = NUMBER.search(code)
     if match:
         old = match.group(1)
         new = str(int(old) + 1) if "." not in old else repr(float(old) + 1)
-        return at(match, new, f"{old} -> {new}")
+        candidates.append(at(match, new, f"{old} -> {new}"))
     match = re.search(r"\b(?:true|false)\b", code)
     if match:
         new = "false" if match.group() == "true" else "true"
-        return at(match, new, f"{match.group()} -> {new}")
-    match = re.search(r"\b(?:and|or)\b", code)
-    if match:
-        new = "or" if match.group() == "and" else "and"
-        return at(match, new, f"{match.group()} -> {new}")
-    return None
+        candidates.append(at(match, new, f"{match.group()} -> {new}"))
+    if call_statement(code):
+        candidates.append(("", f'delete call "{short(line)}"'))
+    for match in re.finditer(r"\bnot\b", code):
+        operand = code[match.end():].replace(COMMENT_FILL, " ").strip()
+        if not operand or re.match(r"^(?:then|do|else|elseif|end|and|or)\b", operand):
+            continue
+        candidates.append((line[:match.start()] + line[match.end():], "drop not"))
+    return unique_mutants(candidates)
 
 
 def mod_name(mod):
@@ -248,7 +488,8 @@ PY_SKIP_PARTS = {"tests", "test", "spec", "node_modules", ".git", "__pycache__"}
 PY_ASSIGNMENT = re.compile(r"^\s*" + TARGET + r"(?:\s*,\s*" + TARGET + r")*\s*(?::[^=]+)?=(?!=)")
 PY_KEYWORD_START = re.compile(r"^\s*(?:if|elif|else|for|while|with|def|class|return|try|except|finally|yield|async|await|"
                               r"lambda|match|case)\b")
-PY_SKIP = re.compile(r"\b(?:print|raise|assert|import|del|global|nonlocal)\b|\blog(?:ger|ging)?\.|__name__|^\s*@")
+PY_SKIP = re.compile(r"\b(?:print|raise|assert|import|del|global|nonlocal)\b|\b(?:log|error)\s*\(|"
+                     r"\blog(?:ger|ging)?\.|__name__|^\s*@")
 PY_OPEN_END = re.compile(r"(?:[,(\[{=+\-*/%<>|&\\:.]|\b(?:and|or|not|in|is|lambda|else))\s*$")
 PY_COMPARE = re.compile(r"<=|>=|(?<![<>\-])[<>](?![<>=])")
 
@@ -285,13 +526,14 @@ def py_mask(text):
 
 
 def py_mutate(line, code):
-    """(mutated line, description) for the first mutation that applies to a Python line, or None."""
+    """Return up to three distinct (mutated line, description) pairs for a Python line."""
     bare = code.replace(COMMENT_FILL, "").replace(STRING_FILL, "").strip()
     if not bare or PY_SKIP.search(code):
-        return None
+        return []
+    candidates = []
     if (not PY_KEYWORD_START.match(code) and PY_ASSIGNMENT.match(code) and balanced(code)
             and not PY_OPEN_END.search(code.rstrip(COMMENT_FILL + " \t"))):
-        return re.match(r"\s*", line).group() + "pass", f'delete "{short(line)}"'
+        candidates.append((re.match(r"\s*", line).group() + "pass", f'delete "{short(line)}"'))
 
     def at(match, new, description):
         return line[:match.start()] + new + line[match.end():], description
@@ -299,25 +541,38 @@ def py_mutate(line, code):
     match = re.search(r"==|!=", code)
     if match:
         new = "!=" if match.group() == "==" else "=="
-        return at(match, new, f"{match.group()} -> {new}")
+        candidates.append(at(match, new, f"{match.group()} -> {new}"))
     match = PY_COMPARE.search(code)
     if match:
         new = {"<=": "<", ">=": ">", "<": "<=", ">": ">="}[match.group()]
-        return at(match, new, f"{match.group()} -> {new}")
+        candidates.append(at(match, new, f"{match.group()} -> {new}"))
+    match = re.search(r"\b(?:and|or)\b", code)
+    if match:
+        new = "or" if match.group() == "and" else "and"
+        candidates.append(at(match, new, f"{match.group()} -> {new}"))
+    candidates.extend(logical_drop_mutants(line, code, python=True))
     match = NUMBER.search(code)
     if match:
         old = match.group(1)
         new = str(int(old) + 1) if "." not in old else repr(float(old) + 1)
-        return at(match, new, f"{old} -> {new}")
+        candidates.append(at(match, new, f"{old} -> {new}"))
     match = re.search(r"\b(?:True|False)\b", code)
     if match:
         new = "False" if match.group() == "True" else "True"
-        return at(match, new, f"{match.group()} -> {new}")
-    match = re.search(r"\b(?:and|or)\b", code)
-    if match:
-        new = "or" if match.group() == "and" else "and"
-        return at(match, new, f"{match.group()} -> {new}")
-    return None
+        candidates.append(at(match, new, f"{match.group()} -> {new}"))
+    if call_statement(code, python=True):
+        candidates.append((re.match(r"\s*", line).group() + "pass", f'delete call "{short(line)}"'))
+    for match in re.finditer(r"\bnot\b", code):
+        before = code[:match.start()]
+        after = code[match.end():]
+        # `is not` and `not in` are two-token comparison operators, not unary not.
+        if re.search(r"\bis\s+$", before) or re.match(r"\s+in\b", after):
+            continue
+        operand = after.replace(COMMENT_FILL, " ").strip()
+        if not operand or re.match(r"^(?:else|elif|and|or)\b|^:", operand):
+            continue
+        candidates.append((line[:match.start()] + line[match.end():], "drop not"))
+    return unique_mutants(candidates)
 
 
 def listed_files(mod):
@@ -400,7 +655,7 @@ def main():
     parser.add_argument("--python", action="store_true", help="Python modules and their test_*.py instead of Lua")
     parser.add_argument("--base")
     parser.add_argument("--strict", action="store_true")
-    parser.add_argument("--max-mutants", type=int, default=50)
+    parser.add_argument("--max-mutants", type=int, default=100)
     parser.add_argument("--max-seconds", type=float, default=300)
     args = parser.parse_args()
     mod = os.path.abspath(args.mod)
@@ -466,9 +721,8 @@ def main():
         for index, line in enumerate(lines):
             if changes[path] is not None and index + 1 not in changes[path]:
                 continue
-            mutant = mutate_line(line, codes[index])
-            if mutant:
-                mutants.append((index, mutant))
+            line_mutants = mutate_line(line, codes[index])
+            mutants.extend((index, mutant) for mutant in line_mutants)
         if not mutants:
             continue
         if not own_tests:
