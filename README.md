@@ -4,7 +4,7 @@ Check and release tooling shared by the GreenTech-Solutions Factorio mods, so ea
 
 | What | Where |
 | --- | --- |
-| Check: Lua 5.2 syntax, luacheck, `emmylua_check` against the Factorio API, `changelog.txt` format, `info.json`, sound and image paths, typed parameters of new functions, on request mutants of the changed lines | `action.yml`, `lua/` |
+| Check: Lua 5.2 syntax, luacheck, `emmylua_check` against the Factorio API, `changelog.txt` format, `info.json`, sound and image paths, typed parameters of new functions, release archive contents, on request mutants of the changed lines | `action.yml`, `lua/` |
 | Load a mod and its portal dependencies in headless Factorio | `load/action.yml`, `load/` |
 | Release: semantic-release with semantic-release-factorio (version, `changelog.txt`, `info.json`, mod portal upload, GitHub release) | `release/action.yml`, `release/config.cjs` |
 | The same check locally | `bin/factorio-mod-check` |
@@ -71,6 +71,9 @@ What it runs, in order; every step runs, and the job fails if any of them fails:
    handlers, callbacks) are not checked, nor data stage and test code: the top-level `data*.lua` and `settings*.lua`,
    `prototypes/`, `tests/`, `test/` and `spec/`. Without git or a base the check is skipped with a note; a push run
    (no pull request) has no base after a shallow checkout.
+9. [`lua/check-archive.py`](lua/check-archive.py): checks the files `git archive` puts in the release zip, excluding
+   `changes/` and `release-notes.txt` as the release action does. It fails on `.py`, `.sh`, `.exe`, `.bat` and `.ps1`
+   files, which the mod portal refuses, or when `info.json` is missing from the archive root.
 
 ### Mutants: tests that pass broken code
 
@@ -152,6 +155,19 @@ Factorio player token, then loads the mod in a headless Linux x64 Factorio build
 ticks, then loads each `.zip` save in the optional `saves` directory and runs the same number of ticks. Mod archives
 are cached by their resolved versions. If `factorio-token` is empty, the action emits a notice and skips the load.
 
+After the new map runs, the action dumps the prototypes (`--dump-data`) and [`load/files_check.py`](load/files_check.py)
+looks up every file they name (`"__<mod>__/<path>.png"`, `.ogg` and the like) in the loaded mods, ZIPs included.
+Headless Factorio loads no images or sounds, so a wrong path passes the load and a game with graphics refuses to start.
+Unlike the asset check of `factorio-mod-check`, this sees paths put together in Lua and paths into other mods. Paths
+into `__base__`, `__core__`, `__space-age__` and the other built-in mods are looked up in
+[`lua/game-assets.txt.gz`](lua/game-assets.txt.gz), since the headless build has none of those files. Each missing file
+is printed with the prototypes and fields that name it (`logistic-container/x robot_door.animation.layers[2].filename`)
+and fails the job. Paths the game never reads are skipped: `icon` beside `icons`, `filename` beside `stripes` or
+`layers`, `filenames` past the frames the sprite needs. A missing file only in `vehicle_impact_sound` or in a field the
+prototype does not have (by `prototype-api.json` of the game version) is a warning: the game starts without it. The
+built-in file list is from the Factorio version in its header; when it differs from the game version, missing files in
+built-in mods are warnings.
+
 ```yaml
 # .github/workflows/load.yml
 on:
@@ -227,6 +243,9 @@ The tag goes to GitHub before the zip goes to the mod portal, so a rerun cannot 
 5xx answer of the portal it uploads again after 15, 30, 60 and 120 s. Before each try it asks the portal whether the
 version already arrived. Errors of the API itself, such as a bad token, fail at once.
 
+Before `semantic-release` starts, [`release/action.yml`](release/action.yml) checks the release archive's contents.
+This catches scripts the mod portal would reject after the tag has already been pushed.
+
 ### Hand-written notes and the mod list
 
 The notes of a release come from [`release/notes.cjs`](release/notes.cjs):
@@ -267,11 +286,15 @@ fragment.
 | `bugfix` | `Bugfixes` |
 | `locale` | `Locale` |
 
+Do not name the mod's own version in a fragment: `3.7.0` is rejected for a mod whose `info.json` version is `3.7.1`,
+as are `version 3.7` and `v3.7`. Bare numbers such as `3.5` and versions of Factorio or other mods are allowed.
+
 The release uses the first non-empty source: `release-notes.txt`, then the combined fragments, then commit subjects.
 Keep `release-notes.txt` empty or comment-only in regular pull requests. The release commit removes fragment files from
 `changes/` and empties `release-notes.txt` back to its comments. A `changes/README.md`, if the mod keeps one, stays. The
 GitHub release gets the same notes as `changelog.txt`. The release keeps `changes/` and `release-notes.txt` out of the
-zip.
+zip. After `semantic-release-factorio` prepares the release, the generated `changelog.txt` is checked with
+[`lua/check-changelog.py`](lua/check-changelog.py) before the release commit and tag are made.
 
 Call the reusable `notes` workflow in pull requests. It runs two jobs: `check` validates the fragment format and requires
 a fragment for a release commit. Label the pull request `no-notes` when a fragment does not apply. `preview` posts or
@@ -321,8 +344,9 @@ Linux x64 and macOS arm64.
 Mods use the `v1` tag, which moves to the latest `v1.x.y`. A change that can make a passing mod fail (a stricter check,
 a new API version) goes into a new minor version with a line in the release notes; a change of the inputs or of what the
 mod has to provide gets `v2`. `.github/workflows/self-test.yml` runs the check on `test/good-mod` (must pass) and
-`test/bad-mod` (must fail), checks that the asset check alone catches the wrong sound path in `test/bad-mod`, and loads
-the release config with all its plugins.
+`test/bad-mod` (must fail), checks that the asset check alone catches the wrong sound path in `test/bad-mod`, runs
+`test/files-check-test.sh` (the missing-files check on the fixtures in `test/files-check`), and loads the release config
+with all its plugins.
 
 Releases are made by release-please (`.github/workflows/release.yml`): a push to `master` with a `feat`, `fix`, `perf`,
 `refactor` or `revert` commit opens a release PR (`!` makes a new major). Merging it tags `vX.Y.Z`, and the workflow moves

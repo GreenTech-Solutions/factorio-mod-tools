@@ -10,6 +10,8 @@
 #      a headless game never loads them, so a wrong path passes every other check and every headless test
 #   7. every new runtime function types its parameters with ---@param (lua/check-param-types.py): emmylua_check
 #      sees no field of an untyped parameter, so section.slots_count passes when section has no type
+#   9. the files git archive puts into the release zip: no scripts the mod portal refuses, info.json at the top
+#      (lua/check-archive.py)
 #   8. only with --mutants: one mutant on each changed line of a Lua module, run against the tests/lua/test_*.lua that
 #      load it (lua/check-mutants.py). A mutant the tests pass is a warning, with --mutants=strict an error
 #   lua/check.sh [--mutants|--mutants=strict] [mod directory]    default: the current directory
@@ -103,6 +105,8 @@ python3 "$here/check-info.py" . || status=1
 python3 "$here/check-assets.py" . || status=1
 
 python3 "$here/check-param-types.py" . || status=1
+
+python3 "$here/check-archive.py" . || status=1
 
 if [ "${#mutants[@]}" -gt 0 ]; then
   python3 "$here/check-mutants.py" "${mutants[@]}" || status=1

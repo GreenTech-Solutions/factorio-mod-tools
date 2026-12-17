@@ -1,0 +1,26 @@
+{
+  "container": {
+    "box": {
+      "type": "container", "name": "box",
+      "icon": "__fixture-mod__/graphics/missing-but-icons-win.png",
+      "icons": [{"icon": "__base__/graphics/icons/iron-plate.png"}],
+      "picture": {"layers": [{"filename": "__fixture-mod__/graphics/box.png", "width": 1, "height": 1}]},
+      "working_sound": {"sound": {"filename": "__fixture-mod__/sound/hum.ogg"}},
+      "vehicle_impact_sound": {"filename": "__base__/sound/car-metal-impact.ogg"},
+      "not_a_container_field": "__fixture-mod__/graphics/unused.png"
+    }
+  },
+  "animation": {
+    "frames": {
+      "type": "animation", "name": "frames", "frame_count": 1, "line_length": 1, "lines_per_file": 1,
+      "filenames": ["__fixture-mod__/graphics/box.png", "__fixture-mod__/graphics/past-the-frames.png"]
+    }
+  },
+  "explosion": {
+    "boom": {
+      "type": "explosion", "name": "boom",
+      "animations": [{"filename": "__fixture-mod__/graphics/beside-stripes.png",
+                      "stripes": [{"filename": "__fixture-mod__/graphics/box.png"}]}]
+    }
+  }
+}

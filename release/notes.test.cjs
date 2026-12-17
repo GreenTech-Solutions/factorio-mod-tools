@@ -233,6 +233,51 @@ test("fragment validation rejects trailing periods and semicolons in entries", a
   ]);
 });
 
+test("fragment validation rejects the mod's own version but allows other versions and balance numbers", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "fragment-versions-"));
+  const dir = join(cwd, "changes");
+  await mkdir(dir);
+  await writeFile(join(cwd, "info.json"), JSON.stringify({ version: "3.7.1" }));
+  const cases = [
+    ["Fixed the 3.7.0 loading error on the chitin icon of Tenebris Prime", true],
+    ["Fixed a loading error on the chitin icon of Tenebris Prime", false],
+    ["Needs Factorio 3.0.1", false],
+    ["Needs fAcToRiO 3.0.1", false],
+    ["Needs Nexus 1.4.1", false],
+    ["Back to the version 3.6 recipes", true],
+    ["Changed the speed to 3.5", false],
+    ["Fixed a crash from v3.7", true],
+  ];
+
+  for (const [entry, expected] of cases) {
+    await writeFile(join(dir, "version.bugfix"), `${entry}\n`);
+    const errors = await validateFragments(dir);
+    assert.strictEqual(errors.some((error) => /names version/.test(error)), expected, entry);
+    if (entry.startsWith("Fixed the 3.7.0")) {
+      assert(errors.includes("version.bugfix: line 1 names version 3.7.0 of the mod; a changelog entry must not name a version"));
+    }
+  }
+});
+
+test("fragment validation skips own-version checks without info.json", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "fragment-no-info-"));
+  const dir = join(cwd, "changes");
+  await mkdir(dir);
+  await writeFile(join(dir, "version.bugfix"), "Fixed a 3.7.0 loading error\n");
+
+  assert.deepStrictEqual(await validateFragments(dir), []);
+});
+
+test("fragment validation skips own-version checks when info.json has no version", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "fragment-no-version-"));
+  const dir = join(cwd, "changes");
+  await mkdir(dir);
+  await writeFile(join(cwd, "info.json"), JSON.stringify({ name: "fixture-mod" }));
+  await writeFile(join(dir, "version.bugfix"), "Fixed a 3.7.0 loading error\n");
+
+  assert.deepStrictEqual(await validateFragments(dir), []);
+});
+
 test("the fragments CLI exits non-zero and prints validation errors", async () => {
   const cwd = await mkdtemp(join(tmpdir(), "fragment-cli-"));
   const dir = join(cwd, "changes");

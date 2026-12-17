@@ -1,0 +1,5 @@
+{"prototypes": [
+  {"name": "PrototypeBase", "properties": [{"name": "type"}, {"name": "name"}, {"name": "icon"}, {"name": "icons"}]},
+  {"name": "ContainerPrototype", "typename": "container", "parent": "PrototypeBase",
+   "properties": [{"name": "picture"}, {"name": "working_sound"}, {"name": "vehicle_impact_sound"}, {"name": "corpse_picture"}]}
+]}

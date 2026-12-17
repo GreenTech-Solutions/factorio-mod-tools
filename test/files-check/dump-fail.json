@@ -1,0 +1,11 @@
+{
+  "container": {
+    "box": {
+      "type": "container", "name": "box",
+      "picture": {"layers": [{"filename": "__fixture-mod__/graphics/box.png"},
+                             {"filename": "__fixture-mod__/graphics/box_beam.png"}]},
+      "icon": "__fixture-mod__/graphics/lamp.png",
+      "corpse_picture": "__base__/graphics/icons/copper-plate.png"
+    }
+  }
+}
