@@ -13,11 +13,25 @@ run() {
     --api "$dir/api.json" "$@" 2>&1
 }
 
+run_custom() {
+  local mods="$1" data="$2"
+  shift 2
+  python3 -I load/files_check.py --mods "$mods" --data "$data" \
+    --game-list "${FILES_CHECK_GAME_LIST:-$dir/game-assets.txt}" \
+    --api "$dir/api.json" "$@" 2>&1
+}
+
 expect() {  # expect <exit code> <text> <output> <code>
   if [ "$4" != "$1" ]; then
     echo "FAIL: exit $4, expected $1"; printf '%s\n' "$3"; failed=1
   elif ! grep -qF -- "$2" <<< "$3"; then
     echo "FAIL: no '$2' in:"; printf '%s\n' "$3"; failed=1
+  fi
+}
+
+expect_absent() {  # expect_absent <text> <output>
+  if grep -qF -- "$1" <<< "$2"; then
+    echo "FAIL: found '$1' in:"; printf '%s\n' "$2"; failed=1
   fi
 }
 
@@ -47,7 +61,73 @@ expect 0 "__base__/graphics/icons/not-in-list.png" "$output" "$code"
 output="$(run --dump "$tmp/dump-game-version.json" --game-version 2.1.24)"; code=$?
 expect 1 "missing __base__/graphics/icons/not-in-list.png" "$output" "$code"
 expect 1 "1 missing" "$output" "$code"
+
+# The focused stale-list cases use the 2.1.25 list against game version 2.1.28.
+sed '1s/^# Factorio .*/# Factorio 2.1.25/' "$dir/game-assets.txt" > "$tmp/game-assets-2.1.25.txt"
+export FILES_CHECK_GAME_LIST="$tmp/game-assets-2.1.25.txt"
+
+# A stale game list does not warn about a path in an icon field skipped because icons is present.
+printf '{"item":{"skipped-icon":{"icon":"__base__/graphics/icons/not-in-list.png","icons":[]}}}\n' \
+  > "$tmp/dump-game-version-skipped.json"
+output="$(run --dump "$tmp/dump-game-version-skipped.json" --game-version 2.1.28)"; code=$?
+expect 0 "0 missing" "$output" "$code"
+expect_absent "__base__/graphics/icons/not-in-list.png" "$output"
+
+# A stale game list does not change the ordinary warning for a tolerated sound field.
+printf '{"item":{"tolerated-sound":{"vehicle_impact_sound":"__base__/sound/not-in-list.ogg"}}}\n' \
+  > "$tmp/dump-game-version-tolerated.json"
+output="$(run --dump "$tmp/dump-game-version-tolerated.json" --game-version 2.1.28)"; code=$?
+expect 0 "warning: missing, the game starts without it: __base__/sound/not-in-list.ogg" "$output" "$code"
+expect_absent "warning: missing built-in file" "$output"
 unset FILES_CHECK_GAME_LIST
+
+# A disabled built-in mod is not indexed, even if its files are present in data/.
+disabled_mods="$tmp/disabled-mods"
+disabled_data="$tmp/disabled-data"
+mkdir -p "$disabled_mods"
+cp -R "$dir/data" "$disabled_data"
+mkdir -p "$disabled_data/quality"
+printf '{"name":"quality","version":"1.1.0"}\n' > "$disabled_data/quality/info.json"
+printf 'image\n' > "$disabled_data/quality/x.png"
+printf '{"mods":[{"name":"quality","enabled":false}]}\n' > "$disabled_mods/mod-list.json"
+printf '{"item":{"disabled-quality":{"icon":"__quality__/x.png"}}}\n' \
+  > "$tmp/dump-disabled-quality.json"
+output="$(run_custom "$disabled_mods" "$disabled_data" --dump "$tmp/dump-disabled-quality.json")"; code=$?
+expect 1 "missing __quality__/x.png (mod quality is not loaded)" "$output" "$code"
+
+# Strings used as JSON object keys are not file paths.
+printf '{"mod-data":{"x":{"data":{"__base__/no.png":true}}}}\n' > "$tmp/dump-path-key.json"
+output="$(run --dump "$tmp/dump-path-key.json")"; code=$?
+expect 0 "none missing" "$output" "$code"
+
+# When multiple versions are installed, numeric version order selects 1.10.0 over 1.9.0.
+versioned_mods="$tmp/versioned-mods"
+mkdir -p "$versioned_mods/foo_1.9.0" "$versioned_mods/foo_1.10.0/graphics"
+printf '{"name":"foo","version":"1.9.0"}\n' > "$versioned_mods/foo_1.9.0/info.json"
+printf '{"name":"foo","version":"1.10.0"}\n' > "$versioned_mods/foo_1.10.0/info.json"
+printf 'image\n' > "$versioned_mods/foo_1.10.0/graphics/newest.png"
+printf '{"item":{"newest-mod":{"icon":"__foo__/graphics/newest.png"}}}\n' \
+  > "$tmp/dump-newest-mod.json"
+output="$(run_custom "$versioned_mods" "$dir/data" --dump "$tmp/dump-newest-mod.json")"; code=$?
+expect 0 "none missing" "$output" "$code"
+
+# At equal versions, a folder takes precedence over a ZIP even when the ZIP sorts later.
+tie_mods="$tmp/tie-mods"
+mkdir -p "$tie_mods/a-foo/graphics"
+printf '{"name":"foo","version":"1.10.0"}\n' > "$tie_mods/a-foo/info.json"
+printf 'image\n' > "$tie_mods/a-foo/graphics/folder-only.png"
+python3 -I - "$tie_mods/z-foo.zip" <<'PY'
+import sys
+import zipfile
+
+with zipfile.ZipFile(sys.argv[1], "w") as archive:
+    archive.writestr("foo/info.json", '{"name":"foo","version":"1.10.0"}')
+    archive.writestr("foo/graphics/folder-only.png", "zip image")
+PY
+printf '{"item":{"folder-mod":{"icon":"__foo__/graphics/folder-only.png"}}}\n' \
+  > "$tmp/dump-folder-over-zip.json"
+output="$(run_custom "$tie_mods" "$dir/data" --dump "$tmp/dump-folder-over-zip.json")"; code=$?
+expect 0 "none missing" "$output" "$code"
 
 # A headless data directory may have an empty graphics directory; the game list still supplements it.
 headless_data="$tmp/headless-data"
