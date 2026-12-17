@@ -49,6 +49,27 @@ expect 1 "missing __base__/graphics/icons/not-in-list.png" "$output" "$code"
 expect 1 "1 missing" "$output" "$code"
 unset FILES_CHECK_GAME_LIST
 
+# A headless data directory may have an empty graphics directory; the game list still supplements it.
+headless_data="$tmp/headless-data"
+mkdir -p "$headless_data"
+cp -R "$dir/data/." "$headless_data/"
+mkdir -p "$headless_data/base/graphics"
+printf '# Factorio 2.1.25\nbase/graphics/icons/iron-plate.png\n' > "$tmp/headless-game-assets.txt"
+printf '{"item":{"iron-plate":{"icon":"__base__/graphics/icons/iron-plate.png"}}}\n' \
+  > "$tmp/dump-headless-pass.json"
+output="$(python3 -I load/files_check.py --mods "$dir/mods" --data "$headless_data" \
+  --game-list "$tmp/headless-game-assets.txt" --game-version 2.1.25 --api "$dir/api.json" \
+  --dump "$tmp/dump-headless-pass.json" 2>&1)"; code=$?
+expect 0 "none missing" "$output" "$code"
+expect 0 "built-in mods from the game files and Factorio 2.1.25" "$output" "$code"
+
+printf '{"item":{"missing-game-file":{"icon":"__base__/graphics/icons/not-in-list.png"}}}\n' \
+  > "$tmp/dump-headless-fail.json"
+output="$(python3 -I load/files_check.py --mods "$dir/mods" --data "$headless_data" \
+  --game-list "$tmp/headless-game-assets.txt" --game-version 2.1.25 --api "$dir/api.json" \
+  --dump "$tmp/dump-headless-fail.json" 2>&1)"; code=$?
+expect 1 "missing __base__/graphics/icons/not-in-list.png" "$output" "$code"
+
 # without a list of the game's images, paths into the built-in mods are left out
 output="$(python3 -I load/files_check.py --mods "$dir/mods" --data "$dir/data" --dump "$dir/dump-fail.json" 2>&1)"; code=$?
 expect 1 "1 images and sounds of the built-in mods not checked" "$output" "$code"

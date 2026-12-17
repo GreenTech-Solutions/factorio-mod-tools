@@ -159,9 +159,10 @@ After the new map runs, the action dumps the prototypes (`--dump-data`) and [`lo
 looks up every file they name (`"__<mod>__/<path>.png"`, `.ogg` and the like) in the loaded mods, ZIPs included.
 Headless Factorio loads no images or sounds, so a wrong path passes the load and a game with graphics refuses to start.
 Unlike the asset check of `factorio-mod-check`, this sees paths put together in Lua and paths into other mods. Paths
-into `__base__`, `__core__`, `__space-age__` and the other built-in mods are looked up in
-[`lua/game-assets.txt.gz`](lua/game-assets.txt.gz), since the headless build has none of those files. Each missing file
-is printed with the prototypes and fields that name it (`logistic-container/x robot_door.animation.layers[2].filename`)
+into `__base__`, `__core__`, `__space-age__` and the other built-in mods are looked up using
+[`lua/game-assets.txt.gz`](lua/game-assets.txt.gz), which supplements files found on disk. This also checks headless
+builds whose `data/base/graphics` directory exists but is almost empty. Each missing file is printed with the prototypes
+and fields that name it (`logistic-container/x robot_door.animation.layers[2].filename`)
 and fails the job. Paths the game never reads are skipped: `icon` beside `icons`, `filename` beside `stripes` or
 `layers`, `filenames` past the frames the sprite needs. A missing file only in `vehicle_impact_sound` or in a field the
 prototype does not have (by `prototype-api.json` of the game version) is a warning: the game starts without it. The

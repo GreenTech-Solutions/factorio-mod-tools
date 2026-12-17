@@ -6,8 +6,8 @@ This reads data-raw-dump.json (from --dump-data), finds every "__mod__/....ext" 
 file up in the enabled mods (folder or ZIP, the mod's root folder inside the ZIP) and in the game data
 directory (__base__, __core__, __space-age__ and the other built-in mods). The headless build ships no
 images and sounds of the game: --game-list names a list of them (lua/game-assets.txt.gz, lines
-"<mod>/<path>"); without either, such paths into the built-in mods are not checked. The lookup is
-case-sensitive, as on Linux.
+"<mod>/<path>"). When given, the list is always read and supplements files found on disk; without
+either, such paths into the built-in mods are not checked. The lookup is case-sensitive, as on Linux.
 
 A missing file fails the check when the game loads it. Paths the game never reads are skipped: `icon`
 beside `icons`, `filename` beside `stripes` or `layers`, `filenames` past the frames a sprite needs.
@@ -235,11 +235,13 @@ def main():
             paths.add((match.group(1).decode("utf-8"), match.group(2).decode("utf-8")))
     del raw
 
+    has_game_graphics = bool(args.data and os.path.isdir(os.path.join(args.data, "base", "graphics")))
     game_list, game_assets, list_version = {}, None, None
-    if args.data and os.path.isdir(os.path.join(args.data, "base", "graphics")):
+    if args.game_list:
+        game_list, list_source, list_version = read_game_list(args.game_list)
+        game_assets = "the game files and %s" % list_source if has_game_graphics else list_source
+    elif has_game_graphics:
         game_assets = "the game files"
-    elif args.game_list:
-        game_list, game_assets, list_version = read_game_list(args.game_list)
     list_version_mismatch = bool(args.game_version and list_version and args.game_version != list_version)
     mods = index_mods(args.mods, args.data, game_list)
     builtin = {name for name, mod in mods.items() if args.data and mod.path.startswith(os.path.join(args.data, ""))}
