@@ -31,6 +31,8 @@ GAME_MODS = ("base", "core", "space-age", "quality", "elevated-rails", "recycler
 # unit tests outside the game name made-up paths
 SKIP_DIRS = (".git", "node_modules", "tests", "test", "spec")
 EXTENSIONS = (".ogg", ".wav", ".png", ".jpg")
+# utility-constants names menu-simulations/*.zip, which are not available in headless builds.
+GAME_LIST_EXTENSIONS = EXTENSIONS + (".zip",)
 GAME_LIST = Path(__file__).resolve().parent / "game-assets.txt.gz"
 GAME_DIRS = (
     "~/Library/Application Support/Steam/steamapps/common/Factorio/factorio.app/Contents/data",
@@ -87,20 +89,20 @@ def lua_files(mod: Path):
         yield path
 
 
-def assets_under(directory: Path) -> set:
-    """Paths relative to directory of the sound and image files under it."""
+def assets_under(directory: Path, extensions=EXTENSIONS) -> set:
+    """Paths relative to directory of files with the selected extensions under it."""
     found = set()
     for current, dirs, files in os.walk(directory):
         dirs[:] = [d for d in dirs if d not in (".git", "node_modules")]
         relative = Path(current).relative_to(directory).as_posix()
         prefix = "" if relative == "." else relative + "/"
-        found.update(prefix + name for name in files if name.lower().endswith(EXTENSIONS))
+        found.update(prefix + name for name in files if name.lower().endswith(extensions))
     return found
 
 
 def game_files(data: Path) -> set:
-    """Paths "<mod>/<path>" of the sound and image files of the game mods under a data folder."""
-    return {f"{mod}/{path}" for mod in GAME_MODS for path in assets_under(data / mod)}
+    """Paths "<mod>/<path>" of the sound, image and menu simulation files of game mods under a data folder."""
+    return {f"{mod}/{path}" for mod in GAME_MODS for path in assets_under(data / mod, GAME_LIST_EXTENSIONS)}
 
 
 def game_version(data: Path) -> str:
