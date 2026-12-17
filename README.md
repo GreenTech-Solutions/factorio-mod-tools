@@ -4,7 +4,7 @@ Check and release tooling shared by the GreenTech-Solutions Factorio mods, so ea
 
 | What | Where |
 | --- | --- |
-| Check: Lua 5.2 syntax, luacheck, `emmylua_check` against the Factorio API, `changelog.txt` format, `info.json`, sound and image paths, typed parameters of new functions, on request mutants of the changed lines | `action.yml`, `lua/` |
+| Check: Lua 5.2 syntax, luacheck, `emmylua_check` against the Factorio API, `changelog.txt` format, `info.json`, sound and image paths, typed parameters of new functions, release archive contents, on request mutants of the changed lines | `action.yml`, `lua/` |
 | Load a mod and its portal dependencies in headless Factorio | `load/action.yml`, `load/` |
 | Release: semantic-release with semantic-release-factorio (version, `changelog.txt`, `info.json`, mod portal upload, GitHub release) | `release/action.yml`, `release/config.cjs` |
 | The same check locally | `bin/factorio-mod-check` |
@@ -71,6 +71,9 @@ What it runs, in order; every step runs, and the job fails if any of them fails:
    handlers, callbacks) are not checked, nor data stage and test code: the top-level `data*.lua` and `settings*.lua`,
    `prototypes/`, `tests/`, `test/` and `spec/`. Without git or a base the check is skipped with a note; a push run
    (no pull request) has no base after a shallow checkout.
+9. [`lua/check-archive.py`](lua/check-archive.py): checks the files `git archive` puts in the release zip, excluding
+   `changes/` and `release-notes.txt` as the release action does. It fails on `.py`, `.sh`, `.exe`, `.bat` and `.ps1`
+   files, which the mod portal refuses, or when `info.json` is missing from the archive root.
 
 ### Mutants: tests that pass broken code
 
@@ -239,6 +242,9 @@ The tag goes to GitHub before the zip goes to the mod portal, so a rerun cannot 
 [`release/factorio.cjs`](release/factorio.cjs) therefore wraps semantic-release-factorio: after a network error or a
 5xx answer of the portal it uploads again after 15, 30, 60 and 120 s. Before each try it asks the portal whether the
 version already arrived. Errors of the API itself, such as a bad token, fail at once.
+
+Before `semantic-release` starts, [`release/action.yml`](release/action.yml) checks the release archive's contents.
+This catches scripts the mod portal would reject after the tag has already been pushed.
 
 ### Hand-written notes and the mod list
 

@@ -27,6 +27,10 @@ runs:
     - name: Keep changes/ and release-notes.txt out of the zip
       shell: bash
       run: printf '%s\n' 'changes/ export-ignore' 'release-notes.txt export-ignore' >> "$(git rev-parse --git-path info/attributes)"
+    # The mod portal refuses a zip with scripts after the tag is pushed. Check the members before semantic-release.
+    - name: Check what goes into the zip
+      shell: bash
+      run: python3 -I "$GITHUB_ACTION_PATH/../lua/check-archive.py" .
     - name: Run semantic-release
       shell: bash
       env:
