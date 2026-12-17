@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.11.0](https://github.com/GreenTech-Solutions/factorio-mod-tools/compare/v1.10.0...v1.11.0) (2026-12-17)
+
+
+### Features
+
+* **check:** mutants try up to three changes per line and drop logical operands, fallbacks, call lines and not ([a298368](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/a298368b4955153b9de42564ecb2b4a0476625e6))
+* **check:** mutants try up to three changes per line and drop logical operands, fallbacks, call lines and not ([3034e4e](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/3034e4e471ac24bb6142a36c378cd9591b442c9f))
+* **check:** the files of the release zip, with no scripts the mod portal refuses, are checked on every pull request and before a release ([d35b623](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/d35b623cb6b5b34e1a6e546fc8eb5299010bc43d))
+* **load:** fail when a prototype names a file that does not exist ([22d91a1](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/22d91a17f2f82f874d1ccd53bdd1c4d03578ca75))
+* **load:** game file list from Factorio 2.1.25, a missing built-in file of another game version is a warning ([2112f83](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/2112f83b1e44947acab0be3b3b5de13d133c038a))
+* missing files, release zip members and changelog checks ([27c0425](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/27c04252d5acbf91e470d1f610aae25e74767593))
+* **release:** a changes/ fragment that names a version of the mod fails, and the release checks the changelog.txt it wrote before the tag ([69c242f](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/69c242fc1083d192f88515dc3a471bb4c22b5a7d))
+
+
+### Bug Fixes
+
+* **check:** luacheck gets the file list instead of walking symlinks ([2f04ce6](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/2f04ce6e792ef5dd2576a858b087f8d6acc3b191))
+* **check:** luacheck gets the file list instead of walking symlinks ([a640e9e](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/a640e9ef128304546289c520bec92da6088b9e81))
+
 ## [1.10.0](https://github.com/GreenTech-Solutions/factorio-mod-tools/compare/v1.9.0...v1.10.0) (2026-12-12)
 
 
