@@ -63,6 +63,21 @@ output="$(python3 -I load/files_check.py --mods "$dir/mods" --data "$headless_da
 expect 0 "none missing" "$output" "$code"
 expect 0 "built-in mods from the game files and Factorio 2.1.25" "$output" "$code"
 
+# utility-constants names menu simulation saves that a headless build does not include.
+printf '# Factorio 2.1.25\nbase/menu-simulations/menu-simulation-a.zip\n' > "$tmp/menu-game-assets.txt"
+printf '{"utility-constants":{"default":{"main_menu_simulations":{"a":{"save":"__base__/menu-simulations/menu-simulation-a.zip"}}}}}\n' \
+  > "$tmp/dump-menu-simulation.json"
+output="$(python3 -I load/files_check.py --mods "$dir/mods" --data "$headless_data" \
+  --game-list "$tmp/menu-game-assets.txt" --game-version 2.1.25 --api "$dir/api.json" \
+  --dump "$tmp/dump-menu-simulation.json" 2>&1)"; code=$?
+expect 0 "none missing" "$output" "$code"
+
+printf '# Factorio 2.1.25\n' > "$tmp/menu-game-assets.txt"
+output="$(python3 -I load/files_check.py --mods "$dir/mods" --data "$headless_data" \
+  --game-list "$tmp/menu-game-assets.txt" --game-version 2.1.25 --api "$dir/api.json" \
+  --dump "$tmp/dump-menu-simulation.json" 2>&1)"; code=$?
+expect 1 "missing __base__/menu-simulations/menu-simulation-a.zip" "$output" "$code"
+
 printf '{"item":{"missing-game-file":{"icon":"__base__/graphics/icons/not-in-list.png"}}}\n' \
   > "$tmp/dump-headless-fail.json"
 output="$(python3 -I load/files_check.py --mods "$dir/mods" --data "$headless_data" \

@@ -59,7 +59,8 @@ What it runs, in order; every step runs, and the job fails if any of them fails:
    skipped with a note. Case counts, as on Linux. Comments, the top-level `tests/`, `test/` and `spec/` folders (unit
    tests with made-up paths), paths put together with `..` and `string.format` templates are not checked. The game
    files are `$FACTORIO_DATA`, else a game installed in the usual Steam or `/Applications` place, else
-   [`lua/game-assets.txt.gz`](lua/game-assets.txt.gz), the list of these files in the version on its first line; CI uses
+   [`lua/game-assets.txt.gz`](lua/game-assets.txt.gz), the list of these images, sounds and menu simulation saves of
+   the built-in mods in the version on its first line; CI uses
    the list, since [wube/factorio-data](https://github.com/wube/factorio-data) has no graphics or sounds. Rebuild it
    from a game with graphics after an update that moves files: `lua/check-assets.py --write-game-list [data folder]`.
 7. [`lua/check-param-types.py`](lua/check-param-types.py): every new runtime function gives each parameter a
@@ -160,7 +161,8 @@ looks up every file they name (`"__<mod>__/<path>.png"`, `.ogg` and the like) in
 Headless Factorio loads no images or sounds, so a wrong path passes the load and a game with graphics refuses to start.
 Unlike the asset check of `factorio-mod-check`, this sees paths put together in Lua and paths into other mods. Paths
 into `__base__`, `__core__`, `__space-age__` and the other built-in mods are looked up using
-[`lua/game-assets.txt.gz`](lua/game-assets.txt.gz), which supplements files found on disk. This also checks headless
+[`lua/game-assets.txt.gz`](lua/game-assets.txt.gz), which lists their images, sounds and menu simulation saves and
+supplements files found on disk. This also checks headless
 builds whose `data/base/graphics` directory exists but is almost empty. Each missing file is printed with the prototypes
 and fields that name it (`logistic-container/x robot_door.animation.layers[2].filename`)
 and fails the job. Paths the game never reads are skipped: `icon` beside `icons`, `filename` beside `stripes` or
