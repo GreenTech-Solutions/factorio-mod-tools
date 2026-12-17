@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.11.2](https://github.com/GreenTech-Solutions/factorio-mod-tools/compare/v1.11.1...v1.11.2) (2026-12-17)
+
+
+### Bug Fixes
+
+* **load:** list the menu simulation saves of the built-in mods ([36de46b](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/36de46bbee4fb6808b91d75a81b10a42f7809f37))
+* **load:** the game file list has the menu simulation saves of the built-in mods, which a headless game lacks ([34c074f](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/34c074faff7b89d71fb5c529933654e4cd035749))
+
 ## [1.11.1](https://github.com/GreenTech-Solutions/factorio-mod-tools/compare/v1.11.0...v1.11.1) (2026-12-17)
 
 
