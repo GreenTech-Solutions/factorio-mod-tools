@@ -151,7 +151,7 @@ if ! timeout --signal=TERM 1500 "$factorio_bin" -c "$new_game_dir/config.ini" --
   fail "Factorio could not dump the prototypes"
 fi
 files_args=(--dump "$new_game_dir/script-output/data-raw-dump.json" --mods "$mods_dir" --data "$game_dir/factorio/data"
-  --game-list "$here/../lua/game-assets.txt.gz")
+  --game-list "$here/../lua/game-assets.txt.gz" --game-version "$game")
 [ -f "$api" ] && files_args+=(--api "$api")
 if files_output="$(py files_check.py "${files_args[@]}" 2>&1)"; then
   printf '%s\n' "$files_output"

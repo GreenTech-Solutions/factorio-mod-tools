@@ -1,2 +1,2 @@
-# Factorio test list
+# Factorio 2.1.24
 base/graphics/icons/iron-plate.png

@@ -161,7 +161,9 @@ into `__base__`, `__core__`, `__space-age__` and the other built-in mods are loo
 is printed with the prototypes and fields that name it (`logistic-container/x robot_door.animation.layers[2].filename`)
 and fails the job. Paths the game never reads are skipped: `icon` beside `icons`, `filename` beside `stripes` or
 `layers`, `filenames` past the frames the sprite needs. A missing file only in `vehicle_impact_sound` or in a field the
-prototype does not have (by `prototype-api.json` of the game version) is a warning: the game starts without it.
+prototype does not have (by `prototype-api.json` of the game version) is a warning: the game starts without it. The
+built-in file list is from the Factorio version in its header; when it differs from the game version, missing files in
+built-in mods are warnings.
 
 ```yaml
 # .github/workflows/load.yml

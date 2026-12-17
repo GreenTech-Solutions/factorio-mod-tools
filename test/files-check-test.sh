@@ -4,9 +4,12 @@ set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 dir=test/files-check
 failed=0
+tmp="$(mktemp -d)" || exit 1
+trap 'rm -rf "$tmp"' EXIT
 
 run() {
-  python3 -I load/files_check.py --mods "$dir/mods" --data "$dir/data" --game-list "$dir/game-assets.txt" \
+  python3 -I load/files_check.py --mods "$dir/mods" --data "$dir/data" \
+    --game-list "${FILES_CHECK_GAME_LIST:-$dir/game-assets.txt}" \
     --api "$dir/api.json" "$@" 2>&1
 }
 
@@ -32,6 +35,19 @@ expect 1 "  container/box picture.layers[2].filename" "$output" "$code"
 expect 1 "missing __fixture-mod__/graphics/lamp.png (differs in case from graphics/Lamp.png)" "$output" "$code"
 expect 1 "missing __base__/graphics/icons/copper-plate.png" "$output" "$code"
 expect 1 "3 missing" "$output" "$code"
+
+# A game-list version mismatch warns about one missing built-in file; a matching version still fails.
+cp "$dir/game-assets.txt" "$tmp/game-assets.txt"
+printf '{"item":{"missing-game-file":{"icon":"__base__/graphics/icons/not-in-list.png"}}}\n' \
+  > "$tmp/dump-game-version.json"
+export FILES_CHECK_GAME_LIST="$tmp/game-assets.txt"
+output="$(run --dump "$tmp/dump-game-version.json" --game-version 2.1.25)"; code=$?
+expect 0 "warning: missing built-in file" "$output" "$code"
+expect 0 "__base__/graphics/icons/not-in-list.png" "$output" "$code"
+output="$(run --dump "$tmp/dump-game-version.json" --game-version 2.1.24)"; code=$?
+expect 1 "missing __base__/graphics/icons/not-in-list.png" "$output" "$code"
+expect 1 "1 missing" "$output" "$code"
+unset FILES_CHECK_GAME_LIST
 
 # without a list of the game's images, paths into the built-in mods are left out
 output="$(python3 -I load/files_check.py --mods "$dir/mods" --data "$dir/data" --dump "$dir/dump-fail.json" 2>&1)"; code=$?

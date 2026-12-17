@@ -15,7 +15,7 @@ A missing file only in a field the game ignores (a property the prototype does n
 prototype-api.json) or in `vehicle_impact_sound` (the game starts without it) is a warning.
 
   files_check.py --dump data-raw-dump.json --mods <mod directory> --data <game data directory>
-                 [--game-list game-assets.txt.gz] [--api prototype-api.json]
+                 [--game-list game-assets.txt.gz] [--game-version VERSION] [--api prototype-api.json]
 
 Exit code: 0 no missing file the game loads, 1 some are missing, 2 bad arguments or unreadable input.
 """
@@ -93,7 +93,7 @@ def enabled_mods(mods_dir):
 
 
 def read_game_list(path):
-    """{built-in mod: set of paths} from a list of "<mod>/<path>" lines, and its first line."""
+    """({built-in mod: set of paths}, source description, Factorio version in the header)."""
     listed = {}
     with gzip.open(path, "rt", encoding="utf-8") if path.endswith(".gz") else open(path, encoding="utf-8") as file:
         lines = file.read().splitlines()
@@ -101,7 +101,9 @@ def read_game_list(path):
         if line and not line.startswith("#") and "/" in line:
             mod, rest = line.split("/", 1)
             listed.setdefault(mod, set()).add(rest)
-    return listed, (lines[0].lstrip("# ") if lines and lines[0].startswith("#") else path)
+    header = re.fullmatch(r"# Factorio ([^\s]+)", lines[0]) if lines else None
+    version = header.group(1) if header else None
+    return listed, (lines[0].lstrip("# ") if lines and lines[0].startswith("#") else path), version
 
 
 def index_mods(mods_dir, data_dir, game_list):
@@ -214,6 +216,7 @@ def main():
     parser.add_argument("--mods", required=True, help="the mod directory the game loaded (mod-list.json picks the enabled mods)")
     parser.add_argument("--data", help="the game data directory holding base, core, space-age and the other built-in mods")
     parser.add_argument("--game-list", help="list of the images and sounds of the built-in mods, for a data directory without them")
+    parser.add_argument("--game-version", help="Factorio version used to create the prototype dump")
     parser.add_argument("--api", help="prototype-api.json of the same game version: fields a prototype does not have are ignored")
     args = parser.parse_args()
     if not os.path.isfile(args.dump):
@@ -232,14 +235,16 @@ def main():
             paths.add((match.group(1).decode("utf-8"), match.group(2).decode("utf-8")))
     del raw
 
-    game_list, game_assets = {}, None
+    game_list, game_assets, list_version = {}, None, None
     if args.data and os.path.isdir(os.path.join(args.data, "base", "graphics")):
         game_assets = "the game files"
     elif args.game_list:
-        game_list, game_assets = read_game_list(args.game_list)
+        game_list, game_assets, list_version = read_game_list(args.game_list)
+    list_version_mismatch = bool(args.game_version and list_version and args.game_version != list_version)
     mods = index_mods(args.mods, args.data, game_list)
     builtin = {name for name, mod in mods.items() if args.data and mod.path.startswith(os.path.join(args.data, ""))}
     missing = {}
+    stale_builtin_missing = set()
     unchecked = 0
     for mod_name, relative in sorted(paths):
         full = "__%s__/%s" % (mod_name, relative)
@@ -257,6 +262,8 @@ def main():
         lower = normal.lower()
         near = next((name for name in files if name.lower() == lower), None)
         missing[full] = ("differs in case from %s" % near) if near else "no such file in %s" % os.path.basename(mod.path)
+        if list_version_mismatch and mod_name in builtin:
+            stale_builtin_missing.add(full)
 
     checked = "%d paths in %d mods" % (len(paths) - unchecked, len({mod for mod, _ in paths}))
     if game_assets:
@@ -278,21 +285,27 @@ def main():
     for path in sorted(missing):
         refs = found.get(path, [])
         states = {state for state, _ in refs}
-        if not refs or LOADED in states:
+        if path in stale_builtin_missing:
+            warnings.append(path)
+        elif not refs or LOADED in states:
             errors.append(path)
         elif TOLERATED in states:
             warnings.append(path)
 
     def show(label, path, state):
         print("%s %s (%s)" % (label, path, missing[path]))
-        refs = sorted(ref for ref_state, ref in found.get(path, []) if ref_state == state)
+        refs = sorted(ref for ref_state, ref in found.get(path, []) if state is None or ref_state == state)
         for ref in refs[:SHOWN_REFERENCES]:
             print("  %s" % ref)
         if len(refs) > SHOWN_REFERENCES:
             print("  and %d more" % (len(refs) - SHOWN_REFERENCES))
 
     for path in warnings:
-        show("warning: missing, the game starts without it:", path, TOLERATED)
+        if path in stale_builtin_missing:
+            show("warning: missing built-in file (list for Factorio %s, game is Factorio %s):"
+                 % (list_version, args.game_version), path, None)
+        else:
+            show("warning: missing, the game starts without it:", path, TOLERATED)
     for path in errors:
         show("missing", path, LOADED)
     skipped = len(missing) - len(errors) - len(warnings)
