@@ -1,4 +1,4 @@
-// semantic-release-factorio with retries on network errors of the mod portal.
+// semantic-release-factorio retries network errors of the mod portal; prepare checks the generated changelog.
 //
 // semantic-release pushes the release commit and the tag before `publish`, so a failed upload cannot be repeated by a
 // rerun: the next run finds the tag on HEAD and releases nothing. A DNS error of the runner (EAI_AGAIN) once left three
@@ -10,8 +10,13 @@
 // Plugin options: `uploadRetryDelays`, the pauses in milliseconds before each retry, 15, 30, 60 and 120 s by default.
 
 const { readFile } = require("node:fs/promises");
+const { existsSync } = require("node:fs");
 const { join } = require("node:path");
+const { execFile } = require("node:child_process");
+const { promisify } = require("node:util");
 const factorio = require("semantic-release-factorio");
+
+const execFileAsync = promisify(execFile);
 
 const DEFAULT_DELAYS = [15_000, 30_000, 60_000, 120_000];
 const NETWORK_CODES = new Set([
@@ -100,9 +105,37 @@ async function publish(config, context, inner = factorio.publish, hasVersion = p
   });
 }
 
+async function runChangelogCheck(cwd) {
+  try {
+    const { stdout, stderr } = await execFileAsync(
+      "python3",
+      ["-I", join(__dirname, "../lua/check-changelog.py"), "changelog.txt"],
+      { cwd },
+    );
+    return { code: 0, output: [stdout, stderr].filter(Boolean).join("\n").trimEnd() };
+  } catch (error) {
+    const output = [error.stdout, error.stderr].filter(Boolean).join("\n").trimEnd() || error.message;
+    return { code: typeof error.code === "number" ? error.code : 1, output };
+  }
+}
+
+async function prepare(config, context, inner = factorio.prepare, check = runChangelogCheck) {
+  const result = await inner(config, context);
+  if (!existsSync(join(context.cwd, "changelog.txt"))) {
+    context.logger.log("changelog.txt does not exist, skipping changelog check");
+    return result;
+  }
+
+  const { code, output } = await check(context.cwd);
+  if (code !== 0) {
+    throw new Error(`the changelog.txt this release wrote does not pass lua/check-changelog.py: ${output}`);
+  }
+  return result;
+}
+
 module.exports = {
   verifyConditions,
-  prepare: factorio.prepare,
+  prepare,
   publish,
   networkCode,
 };

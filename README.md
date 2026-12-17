@@ -286,11 +286,15 @@ fragment.
 | `bugfix` | `Bugfixes` |
 | `locale` | `Locale` |
 
+Do not name the mod's own version in a fragment: `3.7.0` is rejected for a mod whose `info.json` version is `3.7.1`,
+as are `version 3.7` and `v3.7`. Bare numbers such as `3.5` and versions of Factorio or other mods are allowed.
+
 The release uses the first non-empty source: `release-notes.txt`, then the combined fragments, then commit subjects.
 Keep `release-notes.txt` empty or comment-only in regular pull requests. The release commit removes fragment files from
 `changes/` and empties `release-notes.txt` back to its comments. A `changes/README.md`, if the mod keeps one, stays. The
 GitHub release gets the same notes as `changelog.txt`. The release keeps `changes/` and `release-notes.txt` out of the
-zip.
+zip. After `semantic-release-factorio` prepares the release, the generated `changelog.txt` is checked with
+[`lua/check-changelog.py`](lua/check-changelog.py) before the release commit and tag are made.
 
 Call the reusable `notes` workflow in pull requests. It runs two jobs: `check` validates the fragment format and requires
 a fragment for a release commit. Label the pull request `no-notes` when a fragment does not apply. `preview` posts or

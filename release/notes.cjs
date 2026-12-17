@@ -15,7 +15,7 @@
 
 const { readFile, writeFile, readdir, stat } = require("node:fs/promises");
 const { existsSync } = require("node:fs");
-const { join } = require("node:path");
+const { dirname, join } = require("node:path");
 const { execFile } = require("node:child_process");
 const { promisify } = require("node:util");
 const { types } = require("./types.cjs");
@@ -32,6 +32,7 @@ const FRAGMENT_TYPES = [
 ];
 const FRAGMENT_TYPE_NAMES = new Map(FRAGMENT_TYPES);
 const FRAGMENT_NAME = /^[a-z0-9][a-z0-9-]*\.(info|major|feature|balance|bugfix|locale)$/;
+const VERSION_NUMBER = /(?<![\d.])(\d+\.\d+\.\d+|\d+\.\d+)(?![\d.])/g;
 const SEPARATOR = "-".repeat(99);
 const execFileAsync = promisify(execFile);
 
@@ -201,8 +202,34 @@ async function readFragments(dir) {
   );
 }
 
+async function modMajorVersion(dir) {
+  let info;
+  try {
+    info = JSON.parse(await readFile(join(dirname(dir), "info.json"), "utf8"));
+  } catch (error) {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  }
+  const match = String(info?.version ?? "").match(/^\s*(\d+)/);
+  return match ? Number(match[1]) : null;
+}
+
+function namedModVersions(line, major) {
+  const versions = [];
+  for (const match of line.matchAll(VERSION_NUMBER)) {
+    const components = match[1].split(".");
+    if (Number(components[0]) !== major) continue;
+
+    const before = line.slice(0, match.index);
+    if (/\bFactorio\s+$/i.test(before)) continue;
+    if (components.length === 3 || /\bversion\s+$/i.test(before) || /\bv$/i.test(before)) versions.push(match[1]);
+  }
+  return versions;
+}
+
 async function validateFragments(dir) {
   const errors = [];
+  const major = await modMajorVersion(dir);
   for (const file of await fragmentFiles(dir)) {
     const text = await readFile(join(dir, file), "utf8");
     const sourceLines = text.replace(/\r\n/g, "\n").split("\n");
@@ -214,6 +241,11 @@ async function validateFragments(dir) {
       const trimmedLine = line.trimEnd();
       if (line.includes("\t")) errors.push(`${file}: line ${index + 1} contains a tab`);
       if (trimmedLine === "") return;
+      if (major !== null) {
+        for (const version of namedModVersions(line, major)) {
+          errors.push(`${file}: line ${index + 1} names version ${version} of the mod; a changelog entry must not name a version`);
+        }
+      }
       if (line.startsWith("-") || line.startsWith(" "))
         errors.push(`${file}: line ${index + 1} must not start with '-' or a space`);
       if (trimmedLine.endsWith(".")) errors.push(`${file}: line ${index + 1} ends with a period`);

@@ -5,7 +5,7 @@ const { mkdtemp, writeFile } = require("node:fs/promises");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const AggregateError = require(require.resolve("aggregate-error", { paths: [require.resolve("semantic-release-factorio")] }));
-const { publish, networkCode } = require("./factorio.cjs");
+const { prepare, publish, networkCode } = require("./factorio.cjs");
 
 const networkError = (code) => new AggregateError([Object.assign(new Error(`getaddrinfo ${code}`), { code })]);
 
@@ -72,4 +72,44 @@ test("a version that already reached the portal is not uploaded again", async ()
   assert.strictEqual(await publish({ uploadRetryDelays: [0, 0] }, ctx, inner, hasVersion), undefined);
   assert.strictEqual(calls, 1);
   assert.deepStrictEqual(asked, ["some-mod 1.0.1"]);
+});
+
+test("prepare checks the changelog after the inner prepare and reports its output", async () => {
+  const ctx = await context();
+  await writeFile(join(ctx.cwd, "changelog.txt"), "not a valid changelog\n");
+  let prepared = 0;
+  const inner = async () => {
+    prepared += 1;
+    return "prepared";
+  };
+  const check = async () => ({ code: 1, output: "changelog.txt:1: error: invalid" });
+
+  await assert.rejects(
+    prepare({}, ctx, inner, check),
+    /the changelog\.txt this release wrote does not pass lua\/check-changelog\.py: changelog\.txt:1: error: invalid/,
+  );
+  assert.strictEqual(prepared, 1);
+});
+
+test("prepare succeeds when the changelog check passes", async () => {
+  const ctx = await context();
+  await writeFile(join(ctx.cwd, "changelog.txt"), "valid changelog\n");
+  const inner = async () => "prepared";
+  const check = async () => ({ code: 0, output: "changelog: 0 error(s), 0 style problem(s) in changelog.txt" });
+
+  assert.strictEqual(await prepare({}, ctx, inner, check), "prepared");
+});
+
+test("prepare skips the changelog check when the file is absent", async () => {
+  const ctx = await context();
+  let checked = false;
+  const inner = async () => "prepared";
+  const check = async () => {
+    checked = true;
+    return { code: 0, output: "" };
+  };
+
+  assert.strictEqual(await prepare({}, ctx, inner, check), "prepared");
+  assert.strictEqual(checked, false);
+  assert(ctx.lines.some((line) => /changelog\.txt does not exist/.test(line)));
 });
