@@ -1,6 +1,6 @@
 # factorio-mod-tools
 
-Check and release tooling shared by the GreenTech-Solutions Factorio mods, so each mod keeps only its own settings.
+Check and release tooling shared by the GreenTech-Solutions Factorio mods, so each mod keeps only its own settings. A new mod starts with [Check](#check), then adds the [Release](#release) job next to it.
 
 | What | Where |
 | --- | --- |
