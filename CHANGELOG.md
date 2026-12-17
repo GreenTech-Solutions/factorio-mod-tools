@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.11.1](https://github.com/GreenTech-Solutions/factorio-mod-tools/compare/v1.11.0...v1.11.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **load:** read the game file list on a headless game ([c3af719](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/c3af719b26ec5d32f3e8f985acd28bd137737de1))
+* **load:** the game file list is read whenever it is given, so a headless game with an almost empty data/base/graphics is checked against it ([89cd652](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/89cd6525733350605511aa733ae89288ad9ca0bb))
+
 ## [1.11.0](https://github.com/GreenTech-Solutions/factorio-mod-tools/compare/v1.10.0...v1.11.0) (2026-12-17)
 
 
