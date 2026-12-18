@@ -53,7 +53,7 @@ module.exports = {
     [
       "@semantic-release/git",
       {
-        assets: ["changelog.txt", "info.json", "release-notes.txt"],
+        assets: ["changelog.txt", "info.json", "release-notes.txt", "docs/save-changes.md"],
       },
     ],
   ],

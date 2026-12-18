@@ -254,6 +254,9 @@ version already arrived. Errors of the API itself, such as a bad token, fail at 
 Before `semantic-release` starts, [`release/action.yml`](release/action.yml) checks the release archive's contents.
 This catches scripts the mod portal would reject after the tag has already been pushed.
 
+If a mod has `docs/save-changes.md`, each release adds a `## <version>` section from `changes/*.info` before the older
+sections and includes the updated file in the release commit. The file must not have an `## Unreleased` section.
+
 ### Hand-written notes and the mod list
 
 The notes of a release come from [`release/notes.cjs`](release/notes.cjs):

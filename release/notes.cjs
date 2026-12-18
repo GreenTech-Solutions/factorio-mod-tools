@@ -22,6 +22,9 @@ const { types } = require("./types.cjs");
 
 const NOTES_FILE = "release-notes.txt";
 const FRAGMENTS_DIR = "changes";
+const SAVE_CHANGES_FILE = join("docs", "save-changes.md");
+const UNRELEASED_SAVE_CHANGES_ERROR =
+  "docs/save-changes.md still has an Unreleased section; move its text into changes/*.info";
 const FRAGMENT_TYPES = [
   ["info", "Info"],
   ["major", "Major Features"],
@@ -268,6 +271,64 @@ function fragmentsBody(fragments) {
   return lines.join("\n");
 }
 
+function saveChangesSection(version, _date, fragments) {
+  const entries = fragments
+    .filter((fragment) => fragment.type === "info")
+    .sort((a, b) => a.file.localeCompare(b.file, "en"))
+    .flatMap((fragment) => fragment.entries);
+  if (!entries.length) return null;
+  return [`## ${version}`, "", ...entries.map((entry) => `- ${entry}`), "", ""].join("\n");
+}
+
+function hasUnreleasedSaveChanges(text) {
+  return text.replace(/\r\n/g, "\n").split("\n").includes("## Unreleased");
+}
+
+async function checkSaveChanges(cwd) {
+  const file = join(cwd, SAVE_CHANGES_FILE);
+  if (!existsSync(file)) return;
+  const text = await readFile(file, "utf8");
+  if (hasUnreleasedSaveChanges(text)) throw new Error(UNRELEASED_SAVE_CHANGES_ERROR);
+}
+
+async function writeSaveChanges(cwd, version, date, fragments, logger) {
+  const file = join(cwd, SAVE_CHANGES_FILE);
+  if (!existsSync(file)) {
+    logger.log(`${SAVE_CHANGES_FILE} does not exist; skipping save changes`);
+    return;
+  }
+
+  const original = await readFile(file, "utf8");
+  if (hasUnreleasedSaveChanges(original)) throw new Error(UNRELEASED_SAVE_CHANGES_ERROR);
+
+  const section = saveChangesSection(version, date, fragments);
+  if (section === null) {
+    logger.log(`no changes/*.info fragments; ${SAVE_CHANGES_FILE} is unchanged`);
+    return;
+  }
+
+  const text = original.replace(/\r\n/g, "\n");
+  const lines = text.split("\n");
+  const versionHeading = `## ${version}`;
+  if (lines.includes(versionHeading)) {
+    throw new Error(`${SAVE_CHANGES_FILE} already has a section for ${version}`);
+  }
+
+  const firstSection = lines.findIndex((line) => line.startsWith("## "));
+  let updated;
+  if (firstSection >= 0) {
+    let prefix = lines.slice(0, firstSection).join("\n");
+    if (prefix && !prefix.endsWith("\n\n")) prefix += prefix.endsWith("\n") ? "\n" : "\n\n";
+    updated = prefix + section + lines.slice(firstSection).join("\n");
+  } else {
+    const separator = !text || text.endsWith("\n\n") ? "" : text.endsWith("\n") ? "\n" : "\n\n";
+    updated = text + separator + section;
+  }
+
+  await writeFile(file, updated);
+  logger.log(`wrote ${version} to ${SAVE_CHANGES_FILE}`);
+}
+
 async function directoryExists(path) {
   try {
     return (await stat(path)).isDirectory();
@@ -388,10 +449,16 @@ async function prepare(pluginConfig, context) {
   const { nextRelease } = context;
   if (nextRelease && nextRelease.notes) preparedNotes.set(nextRelease.gitTag, nextRelease.notes);
   const changesPath = join(context.cwd, FRAGMENTS_DIR);
-  if (await directoryExists(changesPath)) {
-    for (const fragment of await readFragments(changesPath)) {
-      await execFileAsync("git", ["rm", "-q", "--", join(FRAGMENTS_DIR, fragment.file)], { cwd: context.cwd });
-    }
+  const fragments = await readFragments(changesPath);
+  await writeSaveChanges(
+    context.cwd,
+    nextRelease.version,
+    new Date().toISOString().slice(0, 10),
+    fragments,
+    context.logger,
+  );
+  for (const fragment of fragments) {
+    await execFileAsync("git", ["rm", "-q", "--", join(FRAGMENTS_DIR, fragment.file)], { cwd: context.cwd });
   }
 
   const file = join(context.cwd, NOTES_FILE);
@@ -416,6 +483,8 @@ module.exports = {
   readFragments,
   validateFragments,
   fragmentsBody,
+  saveChangesSection,
+  writeSaveChanges,
   needsFragment,
   previewNotes,
 };
@@ -428,6 +497,7 @@ if (require.main === module) {
     console.error("  node release/notes.cjs fragments <dir>");
     console.error("  node release/notes.cjs needs-fragment <mod dir> <base> <head>");
     console.error("  node release/notes.cjs preview <mod dir> <base>");
+    console.error("  node release/notes.cjs save-changes <mod dir>");
   };
   (async () => {
     if (command === "mods" && args.length === 2) {
@@ -455,6 +525,10 @@ if (require.main === module) {
     if (command === "preview" && args.length === 2) {
       const [cwd, base] = args;
       process.stdout.write(await previewNotes(cwd, base));
+      return;
+    }
+    if (command === "save-changes" && args.length === 1) {
+      await checkSaveChanges(args[0]);
       return;
     }
     usage();

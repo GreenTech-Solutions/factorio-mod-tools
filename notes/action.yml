@@ -58,6 +58,11 @@ runs:
       shell: bash
       run: echo "::notice::Reverse merges from main or master already released their changelog fragments."
 
+    - name: Check save changes
+      if: github.event_name == 'pull_request' && inputs.mode == 'check'
+      shell: bash
+      run: node "$GITHUB_ACTION_PATH/../release/notes.cjs" save-changes .
+
     - name: Check fragments
       if: >-
         github.event_name == 'pull_request' && inputs.mode == 'check'

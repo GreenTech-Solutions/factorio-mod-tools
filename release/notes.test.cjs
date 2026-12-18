@@ -19,6 +19,8 @@ const {
   readFragments,
   validateFragments,
   fragmentsBody,
+  saveChangesSection,
+  writeSaveChanges,
   generateNotes,
   prepare,
 } = require("./notes.cjs");
@@ -330,6 +332,156 @@ test("prepare removes fragment files from disk and index while retaining README 
   assert.strictEqual(await readFile(join(dir, "README.md"), "utf8"), "Fragment instructions\n");
   assert.strictEqual(await readFile(join(cwd, "release-notes.txt"), "utf8"), "# keep this\n");
   assert.match(git("status", "--short"), /^D  changes\/example\.feature(?:\n|$)/);
+});
+
+test("saveChangesSection uses info fragments in filename order", () => {
+  const fragments = [
+    { file: "b.info", type: "info", entries: ["Second entry"] },
+    { file: "c.bugfix", type: "bugfix", entries: ["Not a save change"] },
+    { file: "a.info", type: "info", entries: ["First entry", "Another entry"] },
+  ];
+  assert.strictEqual(
+    saveChangesSection("3.7.2", "2026-12-18", fragments),
+    "## 3.7.2\n\n- First entry\n- Another entry\n- Second entry\n\n",
+  );
+  assert.strictEqual(saveChangesSection("3.7.2", "2026-12-18", [fragments[1]]), null);
+});
+
+test("release config includes save changes in the release commit", () => {
+  const gitPlugin = config.plugins.find((plugin) => Array.isArray(plugin) && plugin[0] === "@semantic-release/git");
+  assert(gitPlugin[1].assets.includes("docs/save-changes.md"));
+});
+
+test("writeSaveChanges appends when the document has no version headings", async () => {
+  const { cwd } = await repo({ "docs/save-changes.md": "# Save changes\n\nIntro" });
+
+  await writeSaveChanges(cwd, "3.7.2", "2026-12-18", [
+    { file: "example.info", type: "info", entries: ["A save change"] },
+  ], { log() {} });
+
+  assert.strictEqual(
+    await readFile(join(cwd, "docs/save-changes.md"), "utf8"),
+    "# Save changes\n\nIntro\n\n## 3.7.2\n\n- A save change\n\n",
+  );
+});
+
+test("prepare writes the version section from info fragments before older sections", async () => {
+  const { cwd, gitHead, git } = await repo({
+    "docs/save-changes.md": "# Save changes\n\nIntro.\n\n## 3.6.0\n\nOlder change\n",
+    "changes/b.info": "Second entry\n",
+    "changes/c.bugfix": "Not a save change\n",
+    "changes/a.info": "First entry\nAnother entry\n",
+  });
+  git("add", ".");
+  git("commit", "-qm", "feat: add release fragments");
+  const ctx = context(cwd, gitHead);
+  ctx.nextRelease.version = "3.7.2";
+
+  await prepare({}, ctx);
+
+  const text = await readFile(join(cwd, "docs/save-changes.md"), "utf8");
+  assert.strictEqual(text, [
+    "# Save changes",
+    "",
+    "Intro.",
+    "",
+    "## 3.7.2",
+    "",
+    "- First entry",
+    "- Another entry",
+    "- Second entry",
+    "",
+    "## 3.6.0",
+    "",
+    "Older change",
+    "",
+  ].join("\n"));
+  assert.doesNotMatch(text, /Not a save change/);
+  const status = git("status", "--short");
+  assert.match(status, /D  changes\/a\.info/);
+  assert.match(status, /D  changes\/b\.info/);
+  assert.match(status, /D  changes\/c\.bugfix/);
+  assert.match(status, / M docs\/save-changes\.md/);
+});
+
+test("prepare leaves save changes alone when there are no info fragments", async () => {
+  const original = "# Save changes\n\n## 3.6.0\n\nOlder change\n";
+  const { cwd, gitHead, git } = await repo({
+    "docs/save-changes.md": original,
+    "changes/example.bugfix": "A bug fix\n",
+  });
+  git("add", ".");
+  git("commit", "-qm", "fix: add bugfix fragment");
+
+  await prepare({}, context(cwd, gitHead));
+
+  assert.strictEqual(await readFile(join(cwd, "docs/save-changes.md"), "utf8"), original);
+});
+
+test("prepare succeeds when save changes is absent", async () => {
+  const { cwd, gitHead, git } = await repo({ "changes/example.info": "A save change\n" });
+  git("add", ".");
+  git("commit", "-qm", "feat: add info fragment");
+
+  await prepare({}, context(cwd, gitHead));
+
+  assert.strictEqual(existsSync(join(cwd, "docs/save-changes.md")), false);
+  assert.strictEqual(existsSync(join(cwd, "changes/example.info")), false);
+});
+
+test("prepare rejects a save changes section for the same version", async () => {
+  const { cwd, gitHead, git } = await repo({
+    "docs/save-changes.md": "# Save changes\n\n## 3.7.2\n\nExisting change\n",
+    "changes/example.info": "A save change\n",
+  });
+  git("add", ".");
+  git("commit", "-qm", "feat: add info fragment");
+  const ctx = context(cwd, gitHead);
+  ctx.nextRelease.version = "3.7.2";
+
+  await assert.rejects(prepare({}, ctx), /docs\/save-changes\.md already has a section for 3\.7\.2/);
+  assert.strictEqual(existsSync(join(cwd, "changes/example.info")), true);
+});
+
+test("prepare rejects Unreleased with or without info fragments or changes directory", async (t) => {
+  const cases = [
+    { name: "with info fragments", files: { "changes/example.info": "A save change\n" } },
+    { name: "without info fragments", files: { "changes/example.bugfix": "A bug fix\n" } },
+    { name: "without changes directory", files: {} },
+  ];
+  for (const { name, files } of cases) {
+    await t.test(name, async () => {
+      const { cwd, gitHead, git } = await repo({
+        "docs/save-changes.md": "# Save changes\n\n## Unreleased\n\nExisting change\n",
+        ...files,
+      });
+      git("add", ".");
+      git("commit", "-qm", "feat: test unreleased save changes");
+
+      await assert.rejects(prepare({}, context(cwd, gitHead)), {
+        message: "docs/save-changes.md still has an Unreleased section; move its text into changes/*.info",
+      });
+    });
+  }
+});
+
+test("save-changes command rejects Unreleased and accepts a missing file", async (t) => {
+  const { cwd } = await repo({
+    "docs/save-changes.md": "# Save changes\n\n## Unreleased\n\nExisting change\n",
+  });
+  const withUnreleased = spawnSync(process.execPath, [join(__dirname, "notes.cjs"), "save-changes", cwd], {
+    cwd,
+    encoding: "utf8",
+  });
+  assert.strictEqual(withUnreleased.status, 1, withUnreleased.stderr);
+  assert.match(withUnreleased.stderr, /docs\/save-changes\.md still has an Unreleased section; move its text into changes\/\*\.info/);
+
+  const withoutFile = await repo({});
+  const noFile = spawnSync(process.execPath, [join(__dirname, "notes.cjs"), "save-changes", withoutFile.cwd], {
+    cwd: withoutFile.cwd,
+    encoding: "utf8",
+  });
+  assert.strictEqual(noFile.status, 0, noFile.stderr);
 });
 
 async function releaseCommit(subject, body = "", files = {}) {
