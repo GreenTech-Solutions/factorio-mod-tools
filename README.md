@@ -171,6 +171,11 @@ prototype does not have (by `prototype-api.json` of the game version) is a warni
 built-in file list is from the Factorio version in its header; when it differs from the game version, missing files in
 built-in mods are warnings.
 
+[`load/icons_check.py`](load/icons_check.py) checks the `icon_size` of top-level icon fields and icon layers against
+the PNG dimensions named by the prototype dump. A size larger than either PNG dimension fails the load; a wider PNG is
+allowed for mipmaps. The built-in PNG index is [`lua/game-png-sizes.txt.gz`](lua/game-png-sizes.txt.gz), generated
+alongside the built-in file list by `lua/check-assets.py --write-game-list`.
+
 ```yaml
 # .github/workflows/load.yml
 on:
@@ -248,6 +253,9 @@ version already arrived. Errors of the API itself, such as a bad token, fail at 
 
 Before `semantic-release` starts, [`release/action.yml`](release/action.yml) checks the release archive's contents.
 This catches scripts the mod portal would reject after the tag has already been pushed.
+
+If a mod has `docs/save-changes.md`, each release adds a `## <version>` section from `changes/*.info` before the older
+sections and includes the updated file in the release commit. The file must not have an `## Unreleased` section.
 
 ### Hand-written notes and the mod list
 
@@ -331,6 +339,9 @@ Preview comments are skipped for pull requests from forks. A mod with its own jo
 `load-workflow`) after a checkout with `fetch-depth: 0`, as the reusable workflow does.
 The reusable workflow checks out the tools repository at the same commit as `notes.yml` and runs `notes` from that
 checkout. A caller's `@v1` pin therefore fixes both the workflow and the action code.
+
+Preview comments also include an informational digest of changed dependencies, startup settings, migrations, event
+handlers and removed Lua files. It warns when storage changes have no migration or `on_configuration_changed` handler.
 
 ## Locally
 
