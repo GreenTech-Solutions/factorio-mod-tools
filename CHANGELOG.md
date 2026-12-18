@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.11.3](https://github.com/GreenTech-Solutions/factorio-mod-tools/compare/v1.11.2...v1.11.3) (2026-12-18)
+
+
+### Bug Fixes
+
+* **load:** files_check review fixes, notes runs the action of its own commit ([52ef270](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/52ef2708b6c9184832340c7542fcd64b9f60701f))
+* **load:** files_check skips unread paths on a version mismatch, honours disabled built-in mods, ignores JSON keys and picks the newest mod version, and notes runs the action of its own commit ([6324f38](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/6324f38ea6e493e0145e9aec6dca79894e889983))
+
 ## [1.11.2](https://github.com/GreenTech-Solutions/factorio-mod-tools/compare/v1.11.1...v1.11.2) (2026-12-17)
 
 
