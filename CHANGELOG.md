@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.12.0](https://github.com/GreenTech-Solutions/factorio-mod-tools/compare/v1.11.3...v1.12.0) (2026-12-18)
+
+
+### Features
+
+* checks for a release candidate ([93d64e5](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/93d64e53803b837d0c44282400b77d29db2e2231))
+* **load:** icon sizes are checked against the PNG files they name, so an icon_size that would stop a game with graphics fails the load ([e3debe8](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/e3debe825807b8b8c944b374c6aa3009eb9e7524))
+* **notes:** the release preview lists what a running save notices — dependencies, startup settings, migrations, event handlers — and warns about storage changed without a migration ([83dd2a5](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/83dd2a5e5ea9243e72172a0d7ea5ccb9f1929f98))
+* **release:** a release writes the section of its version into docs/save-changes.md from the changes/*.info fragments ([e43a4b8](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/e43a4b8da5413d6d6edac5536b385b4ecbfb148c))
+
 ## [1.11.3](https://github.com/GreenTech-Solutions/factorio-mod-tools/compare/v1.11.2...v1.11.3) (2026-12-18)
 
 
