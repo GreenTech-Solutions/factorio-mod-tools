@@ -23,6 +23,7 @@ import gzip
 import json
 import os
 import re
+import subprocess
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -34,6 +35,7 @@ EXTENSIONS = (".ogg", ".wav", ".png", ".jpg")
 # utility-constants names menu-simulations/*.zip, which are not available in headless builds.
 GAME_LIST_EXTENSIONS = EXTENSIONS + (".zip",)
 GAME_LIST = Path(__file__).resolve().parent / "game-assets.txt.gz"
+GAME_PNG_SIZES = Path(__file__).resolve().parent / "game-png-sizes.txt.gz"
 GAME_DIRS = (
     "~/Library/Application Support/Steam/steamapps/common/Factorio/factorio.app/Contents/data",
     "/Applications/factorio.app/Contents/data",
@@ -135,7 +137,10 @@ def write_game_list(data: Path) -> int:
     with open(GAME_LIST, "wb") as raw, gzip.GzipFile(fileobj=raw, mode="wb", compresslevel=9, mtime=0) as file:
         file.write("\n".join([f"# Factorio {game_version(data)}", *paths, ""]).encode("utf-8"))
     print(f"{GAME_LIST}: {len(paths)} files of Factorio {game_version(data)}")
-    return 0
+    png_sizes = Path(__file__).resolve().parent.parent / "load" / "png_sizes.py"
+    result = subprocess.run([sys.executable, "-I", str(png_sizes), "game", str(data), "--out", str(GAME_PNG_SIZES)],
+                            stdin=subprocess.DEVNULL)
+    return result.returncode
 
 
 def check(mod: Path):

@@ -1,0 +1,5 @@
+{"prototypes":[
+  {"name":"PrototypeBase","properties":[{"name":"type"},{"name":"name"},{"name":"icon"},{"name":"icon_size"},{"name":"icons"},{"name":"small_icon"},{"name":"small_icon_size"},{"name":"small_icons"},{"name":"dark_background_icon"},{"name":"dark_background_icon_size"},{"name":"dark_background_icons"},{"name":"starmap_icon"},{"name":"starmap_icon_size"},{"name":"starmap_icons"},{"name":"icon_tintable"},{"name":"icon_tintable_size"},{"name":"icon_tintables"},{"name":"icon_tintable_mask"},{"name":"icon_tintable_mask_size"},{"name":"icon_tintable_masks"}]},
+  {"name":"ItemPrototype","typename":"item","parent":"PrototypeBase","properties":[]},
+  {"name":"PlainPrototype","typename":"no-icon","properties":[{"name":"name"}]}
+]}

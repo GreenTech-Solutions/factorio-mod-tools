@@ -17,7 +17,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Shellcheck
-        run: shellcheck -x lua/*.sh bin/factorio-mod-check load/run.sh test/param-types-test.sh test/archive-test.sh test/mutants-test.sh test/files-check-test.sh
+        run: shellcheck -x lua/*.sh bin/factorio-mod-check load/run.sh test/param-types-test.sh test/archive-test.sh test/mutants-test.sh test/files-check-test.sh test/icons-check-test.sh
       - name: Check the good mod
         uses: ./
         with:
@@ -76,6 +76,8 @@ jobs:
         run: ~/.local/share/factorio-lua/5.2/bin/lua test/migrated_storage_test.lua
       - name: Missing files check
         run: test/files-check-test.sh
+      - name: Icon sizes check
+        run: test/icons-check-test.sh
       - name: Log check
         run: |
           assert_log_check() {

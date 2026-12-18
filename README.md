@@ -171,6 +171,11 @@ prototype does not have (by `prototype-api.json` of the game version) is a warni
 built-in file list is from the Factorio version in its header; when it differs from the game version, missing files in
 built-in mods are warnings.
 
+[`load/icons_check.py`](load/icons_check.py) checks the `icon_size` of top-level icon fields and icon layers against
+the PNG dimensions named by the prototype dump. A size larger than either PNG dimension fails the load; a wider PNG is
+allowed for mipmaps. The built-in PNG index is [`lua/game-png-sizes.txt.gz`](lua/game-png-sizes.txt.gz), generated
+alongside the built-in file list by `lua/check-assets.py --write-game-list`.
+
 ```yaml
 # .github/workflows/load.yml
 on:

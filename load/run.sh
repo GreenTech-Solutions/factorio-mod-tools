@@ -150,9 +150,11 @@ if ! timeout --signal=TERM 1500 "$factorio_bin" -c "$new_game_dir/config.ini" --
   tail -n 20 "$new_game_dir/data-dump.txt" >&2
   fail "Factorio could not dump the prototypes"
 fi
-files_args=(--dump "$new_game_dir/script-output/data-raw-dump.json" --mods "$mods_dir" --data "$game_dir/factorio/data"
+dump="$new_game_dir/script-output/data-raw-dump.json"
+files_args=(--dump "$dump" --mods "$mods_dir" --data "$game_dir/factorio/data"
   --game-list "$here/../lua/game-assets.txt.gz" --game-version "$game")
 [ -f "$api" ] && files_args+=(--api "$api")
+files_status=0
 if files_output="$(py files_check.py "${files_args[@]}" 2>&1)"; then
   printf '%s\n' "$files_output"
   while IFS= read -r line; do
@@ -175,6 +177,46 @@ else
       echo '```'
     } >> "$GITHUB_STEP_SUMMARY"
   fi
+  files_status=1
+fi
+
+icons_args=(--dump "$dump" --mods "$mods_dir" --data "$game_dir/factorio/data"
+  --game-sizes "$here/../lua/game-png-sizes.txt.gz" --game-version "$game")
+[ -f "$api" ] && icons_args+=(--api "$api")
+icons_status=0
+if icons_output="$(py icons_check.py "${icons_args[@]}" 2>&1)"; then
+  printf '%s\n' "$icons_output"
+  while IFS= read -r line; do
+    case "$line" in
+      warning:*) echo "::warning title=Icon size::${line#warning: }" ;;
+    esac
+  done <<< "$icons_output"
+  echo "ok   icon sizes"
+  if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+    printf '| icon sizes | ok |\n' >> "$GITHUB_STEP_SUMMARY"
+  fi
+else
+  icons_status=$?
+  printf '%s\n' "$icons_output" >&2
+  while IFS= read -r line; do
+    case "$line" in
+      error:*) echo "::error title=Icon size::${line#error: }" ;;
+      warning:*) echo "::warning title=Icon size::${line#warning: }" ;;
+    esac
+  done <<< "$icons_output"
+  if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+    {
+      printf '| icon sizes | FAILED |\n\n'
+      echo 'Icons that do not fit their PNG dimensions:'
+      echo
+      echo '```text'
+      printf '%s\n' "$icons_output" | head -60
+      echo '```'
+    } >> "$GITHUB_STEP_SUMMARY"
+  fi
+fi
+
+if [ "$files_status" -ne 0 ] || [ "$icons_status" -ne 0 ]; then
   exit 1
 fi
 
