@@ -20,6 +20,7 @@ on:
 permissions:
   contents: read
 
+# The caller's pin fixes this workflow and the action code checked out from the same commit.
 jobs:
   check:
     name: check
@@ -31,8 +32,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      - name: Checkout factorio-mod-tools
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .factorio-mod-tools
       - name: Check changelog fragments
-        uses: GreenTech-Solutions/factorio-mod-tools/notes@v1
+        uses: ./.factorio-mod-tools/notes
         with:
           mode: check
           skip-label: ${{ inputs.skip-label }}
@@ -50,8 +57,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      - name: Checkout factorio-mod-tools
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .factorio-mod-tools
       - name: Preview release notes
-        uses: GreenTech-Solutions/factorio-mod-tools/notes@v1
+        uses: ./.factorio-mod-tools/notes
         with:
           mode: preview
           github-token: ${{ github.token }}

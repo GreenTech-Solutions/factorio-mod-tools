@@ -30,7 +30,7 @@ import sys
 import zipfile
 
 # A string that is a whole file path under a mod: "__name__/dir/file.ext".
-PATH = re.compile(rb'"__([^"\\/]+)__/([^"\\]+\.([A-Za-z0-9]{2,5}))"')
+PATH = re.compile(rb'"__([^"\\/]+)__/([^"\\]+\.([A-Za-z0-9]{2,5}))"(?!\s*:)')
 # Console-only files: the PC builds of the game ship none of them.
 IGNORED_EXTENSIONS = {"bnvib"}
 # Fields whose missing sound files the game starts without (2.1: many mods still name the 1.1 file
@@ -92,6 +92,13 @@ def enabled_mods(mods_dir):
         return {mod["name"] for mod in json.load(file).get("mods", []) if mod.get("enabled", True)}
 
 
+def numeric_version(version):
+    """Return a numeric version as a tuple, or None when it cannot be compared."""
+    if not isinstance(version, str) or not re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", version):
+        return None
+    return tuple(int(part) for part in version.split("."))
+
+
 def read_game_list(path):
     """({built-in mod: set of paths}, source description, Factorio version in the header)."""
     listed = {}
@@ -108,21 +115,34 @@ def read_game_list(path):
 
 def index_mods(mods_dir, data_dir, game_list):
     mods = {}
+    enabled = enabled_mods(mods_dir)
     if data_dir:
         for name in sorted(os.listdir(data_dir)):
+            if name not in {"core", "base"} and enabled is not None and name not in enabled:
+                continue
             if os.path.isfile(os.path.join(data_dir, name, "info.json")) or name == "core":
                 mods[name] = Mod(os.path.join(data_dir, name), game_list.get(name, ()))
-    enabled = enabled_mods(mods_dir)
+    selected_versions = {}
     for entry in sorted(os.listdir(mods_dir)):
         path = os.path.join(mods_dir, entry)
         if not (os.path.isdir(path) or entry.endswith(".zip")):
             continue
         try:
-            name = read_info(path).get("name")
+            info = read_info(path)
         except (OSError, ValueError, StopIteration, zipfile.BadZipFile):
             continue
+        name = info.get("name")
         if not name or (enabled is not None and name not in enabled):
             continue
+        version = numeric_version(info.get("version"))
+        is_folder = os.path.isdir(path)
+        if name in selected_versions:
+            current_version, current_is_folder = selected_versions[name]
+            if version is None or current_version is None:
+                continue
+            if version < current_version or (version == current_version and (not is_folder or current_is_folder)):
+                continue
+        selected_versions[name] = (version, is_folder)
         mods[name] = Mod(path)
     return mods
 
@@ -284,13 +304,16 @@ def main():
     del data
 
     errors, warnings = [], []
+    stale_warnings = set()
     for path in sorted(missing):
         refs = found.get(path, [])
         states = {state for state, _ in refs}
-        if path in stale_builtin_missing:
-            warnings.append(path)
-        elif not refs or LOADED in states:
-            errors.append(path)
+        if not refs or LOADED in states:
+            if path in stale_builtin_missing:
+                warnings.append(path)
+                stale_warnings.add(path)
+            else:
+                errors.append(path)
         elif TOLERATED in states:
             warnings.append(path)
 
@@ -303,7 +326,7 @@ def main():
             print("  and %d more" % (len(refs) - SHOWN_REFERENCES))
 
     for path in warnings:
-        if path in stale_builtin_missing:
+        if path in stale_warnings:
             show("warning: missing built-in file (list for Factorio %s, game is Factorio %s):"
                  % (list_version, args.game_version), path, None)
         else:

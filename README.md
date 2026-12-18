@@ -329,6 +329,8 @@ The checks show up as `notes / check` and `notes / preview`. `skip-label` change
 Preview comments are skipped for pull requests from forks. A mod with its own jobs can call the `notes` composite action
 (`GreenTech-Solutions/factorio-mod-tools/notes@v1`, `mode: check` or `mode: preview` with `github-token` and
 `load-workflow`) after a checkout with `fetch-depth: 0`, as the reusable workflow does.
+The reusable workflow checks out the tools repository at the same commit as `notes.yml` and runs `notes` from that
+checkout. A caller's `@v1` pin therefore fixes both the workflow and the action code.
 
 ## Locally
 
