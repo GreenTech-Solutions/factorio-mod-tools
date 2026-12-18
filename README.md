@@ -337,6 +337,9 @@ Preview comments are skipped for pull requests from forks. A mod with its own jo
 The reusable workflow checks out the tools repository at the same commit as `notes.yml` and runs `notes` from that
 checkout. A caller's `@v1` pin therefore fixes both the workflow and the action code.
 
+Preview comments also include an informational digest of changed dependencies, startup settings, migrations, event
+handlers and removed Lua files. It warns when storage changes have no migration or `on_configuration_changed` handler.
+
 ## Locally
 
 ```bash

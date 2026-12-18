@@ -111,10 +111,41 @@ runs:
 
         notes="$GITHUB_ACTION_PATH/../release/notes.cjs"
         preview_file="$(mktemp "$RUNNER_TEMP/factorio-notes-preview.XXXXXX")"
+        digest_file="$(mktemp "$RUNNER_TEMP/factorio-notes-digest.XXXXXX")"
+        digest_error_file="$(mktemp "$RUNNER_TEMP/factorio-notes-digest-error.XXXXXX")"
         comment_file="$(mktemp "$RUNNER_TEMP/factorio-notes-comment.XXXXXX")"
         runs_error_file="$(mktemp "$RUNNER_TEMP/factorio-notes-runs-error.XXXXXX")"
-        trap 'rm -f "$preview_file" "$comment_file" "$runs_error_file"' EXIT
+        trap 'rm -f "$preview_file" "$digest_file" "$digest_error_file" "$comment_file" "$runs_error_file"' EXIT
         node "$notes" preview . "$BASE_SHA" > "$preview_file"
+        if ! python3 -I "$GITHUB_ACTION_PATH/digest.py" "$BASE_SHA" "$HEAD_SHA" > "$digest_file" 2> "$digest_error_file"; then
+          digest_error="$(sed -n '1p' "$digest_error_file")"
+          if [ -z "$digest_error" ]; then
+            digest_error='unknown error'
+          fi
+          printf 'could not build the digest: %s\n' "$digest_error" > "$digest_file"
+        fi
+        python3 -I -c '
+        import pathlib
+        import sys
+
+        path = pathlib.Path(sys.argv[1])
+        text = path.read_text(encoding="utf-8")
+        if len(text) > 20000:
+            lines = text.splitlines(keepends=True)
+            kept = []
+            size = 0
+            for line in lines:
+                if size + len(line) > 20000:
+                    break
+                kept.append(line)
+                size += len(line)
+            more = len(lines) - len(kept)
+            body = "".join(kept).rstrip("\n")
+            if body:
+                body += "\n\n"
+            body += f"… digest cut, {more} lines more; run notes/digest.py locally\n"
+            path.write_text(body, encoding="utf-8")
+        ' "$digest_file"
         run_error=''
         if ! runs="$(gh run list --workflow "$LOAD_WORKFLOW" --commit "$HEAD_SHA" --limit 5 --json url,event,status,conclusion 2>"$runs_error_file")"; then
           runs='[]'
@@ -131,6 +162,9 @@ runs:
           printf '%s\n' '```text'
           cat "$preview_file"
           printf '%s\n\n' '```'
+          printf '%s\n\n' 'What a running save notices:'
+          cat "$digest_file"
+          printf '\n'
           if [ -n "$run_error" ]; then
             printf 'could not list Load runs: %s\n\n' "$run_error"
           fi
@@ -145,6 +179,26 @@ runs:
             }
           '
         } > "$comment_file"
+        python3 -I -c '
+        import pathlib
+        import sys
+
+        path = pathlib.Path(sys.argv[1])
+        text = path.read_text(encoding="utf-8")
+        limit = 65536
+        if len(text) > limit:
+            notice = "… comment cut to fit GitHub\x27s 65,536-character limit\n"
+            budget = limit - len(notice)
+            kept = []
+            size = 0
+            for line in text.splitlines(keepends=True):
+                if size + len(line) > budget:
+                    break
+                kept.append(line)
+                size += len(line)
+            text = "".join(kept).rstrip("\n") + "\n" + notice
+            path.write_text(text, encoding="utf-8")
+        ' "$comment_file"
 
         comments="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments")"
         comment_id="$(printf '%s' "$comments" | node -e '
