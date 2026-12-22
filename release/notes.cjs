@@ -280,8 +280,35 @@ function saveChangesSection(version, _date, fragments) {
   return [`## ${version}`, "", ...entries.map((entry) => `- ${entry}`), "", ""].join("\n");
 }
 
+function markdownH2Headings(text) {
+  const headings = [];
+  let fence = null;
+  let offset = 0;
+  for (const rawLine of text.split("\n")) {
+    const line = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
+    const fenceMatch = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+    if (fence) {
+      const closingFence = new RegExp(`^[ \\t]*${fence.character}{${fence.length},}[ \\t]*$`);
+      if (fenceMatch && fenceMatch[1][0] === fence.character && fenceMatch[1].length >= fence.length &&
+          closingFence.test(line)) {
+        fence = null;
+      }
+    } else if (fenceMatch && (fenceMatch[1][0] === "~" || !line.slice(fenceMatch[0].length).includes("`"))) {
+      fence = { character: fenceMatch[1][0], length: fenceMatch[1].length };
+    } else {
+      const headingMatch = /^ {0,3}##[ \t]+(.*?)[ \t]*$/.exec(line);
+      if (headingMatch) {
+        const title = headingMatch[1].replace(/[ \t]+#+[ \t]*$/, "").trimEnd();
+        headings.push({ title, start: offset });
+      }
+    }
+    offset += rawLine.length + 1;
+  }
+  return headings;
+}
+
 function hasUnreleasedSaveChanges(text) {
-  return text.replace(/\r\n/g, "\n").split("\n").includes("## Unreleased");
+  return markdownH2Headings(text).some(({ title }) => title === "Unreleased");
 }
 
 async function checkSaveChanges(cwd) {
@@ -307,22 +334,26 @@ async function writeSaveChanges(cwd, version, date, fragments, logger) {
     return;
   }
 
-  const text = original.replace(/\r\n/g, "\n");
-  const lines = text.split("\n");
-  const versionHeading = `## ${version}`;
-  if (lines.includes(versionHeading)) {
+  const headings = markdownH2Headings(original);
+  if (headings.some(({ title }) => title === version)) {
     throw new Error(`${SAVE_CHANGES_FILE} already has a section for ${version}`);
   }
 
-  const firstSection = lines.findIndex((line) => line.startsWith("## "));
+  const newline = original.includes("\r\n") ? "\r\n" : "\n";
+  const formattedSection = section.replace(/\n/g, newline);
+  const firstSection = headings[0]?.start ?? -1;
   let updated;
   if (firstSection >= 0) {
-    let prefix = lines.slice(0, firstSection).join("\n");
-    if (prefix && !prefix.endsWith("\n\n")) prefix += prefix.endsWith("\n") ? "\n" : "\n\n";
-    updated = prefix + section + lines.slice(firstSection).join("\n");
+    const prefix = original.slice(0, firstSection);
+    const trailingNewlines = (prefix.match(/(?:\r?\n)*$/) || [""])[0];
+    const trailingNewlineCount = (trailingNewlines.match(/\r?\n/g) || []).length;
+    const separator = trailingNewlineCount >= 2 ? "" : trailingNewlineCount === 1 ? newline : newline + newline;
+    updated = prefix + separator + formattedSection + original.slice(firstSection);
   } else {
-    const separator = !text || text.endsWith("\n\n") ? "" : text.endsWith("\n") ? "\n" : "\n\n";
-    updated = text + separator + section;
+    const trailingNewlines = (original.match(/(?:\r?\n)*$/) || [""])[0];
+    const trailingNewlineCount = (trailingNewlines.match(/\r?\n/g) || []).length;
+    const separator = !original || trailingNewlineCount >= 2 ? "" : trailingNewlineCount === 1 ? newline : newline + newline;
+    updated = original + separator + formattedSection;
   }
 
   await writeFile(file, updated);

@@ -443,6 +443,79 @@ test("prepare rejects a save changes section for the same version", async () => 
   assert.strictEqual(existsSync(join(cwd, "changes/example.info")), true);
 });
 
+test("save-changes and prepare recognize Markdown Unreleased headings without touching failed inputs", async (t) => {
+  const headings = ["## Unreleased ", "##  Unreleased", "## Unreleased ##", "   ##\tUnreleased\t##  "];
+  for (const heading of headings) {
+    await t.test(JSON.stringify(heading), async () => {
+      const original = `# Save changes\r\n\r\n${heading}\r\n\r\nExisting change\r\n`;
+      const { cwd, gitHead, git } = await repo({
+        "docs/save-changes.md": original,
+        "changes/example.info": "A save change\n",
+      });
+      git("add", ".");
+      git("commit", "-qm", "feat: test Markdown Unreleased heading");
+
+      const cli = spawnSync(process.execPath, [join(__dirname, "notes.cjs"), "save-changes", cwd], {
+        cwd,
+        encoding: "utf8",
+      });
+      assert.strictEqual(cli.status, 1, cli.stderr);
+      await assert.rejects(prepare({}, context(cwd, gitHead)), /still has an Unreleased section/);
+      assert.strictEqual(await readFile(join(cwd, "docs/save-changes.md"), "utf8"), original);
+      assert.strictEqual(await readFile(join(cwd, "changes/example.info"), "utf8"), "A save change\n");
+    });
+  }
+});
+
+test("save-changes ignores nonmatching headings and headings inside fenced code", async (t) => {
+  const documents = [
+    "### Unreleased\n",
+    "## Unreleased notes\n",
+    "```md\n## Unreleased\n```\n",
+    "~~~~\n## Unreleased\n~~~~\n",
+  ];
+  for (const document of documents) {
+    await t.test(JSON.stringify(document), async () => {
+      const { cwd } = await repo({ "docs/save-changes.md": document });
+      const cli = spawnSync(process.execPath, [join(__dirname, "notes.cjs"), "save-changes", cwd], {
+        cwd,
+        encoding: "utf8",
+      });
+      assert.strictEqual(cli.status, 0, cli.stderr);
+    });
+  }
+});
+
+test("prepare recognizes Markdown version headings and preserves existing CRLF text", async () => {
+  const original = "# Save changes\r\n\r\n~~~md\r\n## 3.7.2\r\n~~~\r\n\r\n##  3.7.2 ##\r\n\r\nExisting change\r\n";
+  const { cwd, gitHead, git } = await repo({
+    "docs/save-changes.md": original,
+    "changes/example.info": "A save change\n",
+  });
+  git("add", ".");
+  git("commit", "-qm", "feat: test Markdown version heading");
+  const ctx = context(cwd, gitHead);
+  ctx.nextRelease.version = "3.7.2";
+
+  await assert.rejects(prepare({}, ctx), /already has a section for 3\.7\.2/);
+  assert.strictEqual(await readFile(join(cwd, "docs/save-changes.md"), "utf8"), original);
+  assert.strictEqual(await readFile(join(cwd, "changes/example.info"), "utf8"), "A save change\n");
+});
+
+test("writeSaveChanges ignores fenced headings and inserts before the first real H2 without normalizing text", async () => {
+  const original = "# Save changes\r\n\r\n~~~md\r\n## 9.9.9\r\n~~~\r\n\r\n##  3.6.0 \r\n\r\nOlder change\r\n";
+  const { cwd } = await repo({ "docs/save-changes.md": original });
+
+  await writeSaveChanges(cwd, "3.7.2", "2026-12-18", [
+    { file: "example.info", type: "info", entries: ["A save change"] },
+  ], { log() {} });
+
+  assert.strictEqual(
+    await readFile(join(cwd, "docs/save-changes.md"), "utf8"),
+    "# Save changes\r\n\r\n~~~md\r\n## 9.9.9\r\n~~~\r\n\r\n## 3.7.2\r\n\r\n- A save change\r\n\r\n##  3.6.0 \r\n\r\nOlder change\r\n",
+  );
+});
+
 test("prepare rejects Unreleased with or without info fragments or changes directory", async (t) => {
   const cases = [
     { name: "with info fragments", files: { "changes/example.info": "A save change\n" } },

@@ -84,6 +84,22 @@ expect_status() {
   fi
 }
 
+for arg_count in 0 1; do
+  set +e
+  if [ "$arg_count" -eq 0 ]; then
+    usage_output="$(python3 -I "$check" 2>&1)"
+  else
+    usage_output="$(python3 -I "$check" base-sha 2>&1)"
+  fi
+  usage_status=$?
+  set -e
+  if [ "$usage_status" -ne 2 ] || [ "$usage_output" != 'usage: digest.py <base sha> <head sha>' ]; then
+    echo "::error::digest.py with $arg_count arguments should print usage and exit 2"
+    printf '%s\n' "$usage_output"
+    exit 1
+  fi
+done
+
 expect_contains() {
   local text="$1"
   if [[ "$DIGEST_OUTPUT" != *"$text"* ]]; then

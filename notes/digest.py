@@ -291,7 +291,7 @@ def build_digest(base, head):
 def main(argv):
     if len(argv) != 3:
         print("usage: digest.py <base sha> <head sha>", file=sys.stderr)
-        return 0
+        return 2
     try:
         sys.stdout.write(build_digest(argv[1], argv[2]))
     except GitError as error:
