@@ -106,6 +106,8 @@ python3 "$here/check-assets.py" . || status=1
 
 python3 "$here/check-param-types.py" . || status=1
 
+python3 -I "$here/check-portal-text.py" . || status=1
+
 python3 "$here/check-archive.py" . || status=1
 
 if [ "${#mutants[@]}" -gt 0 ]; then
