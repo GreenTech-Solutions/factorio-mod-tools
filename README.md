@@ -4,8 +4,9 @@ Check and release tooling shared by the GreenTech-Solutions Factorio mods, so ea
 
 | What | Where |
 | --- | --- |
-| Check: Lua 5.2 syntax, luacheck, `emmylua_check` against the Factorio API, `changelog.txt` format, `info.json`, sound and image paths, typed parameters of new functions, release archive contents, on request mutants of the changed lines | `action.yml`, `lua/` |
+| Check: Lua 5.2 syntax, luacheck, `emmylua_check` against the Factorio API, `changelog.txt` format, `info.json`, sound and image paths, typed parameters of new functions, portal text, release archive contents, on request mutants of the changed lines | `action.yml`, `lua/` |
 | Load a mod and its portal dependencies in headless Factorio | `load/action.yml`, `load/` |
+| Set a mod portal page from `info.json` and `tools/portal/` | `portal/action.yml`, `portal/details.py` |
 | Release: semantic-release with semantic-release-factorio (version, `changelog.txt`, `info.json`, mod portal upload, GitHub release) | `release/action.yml`, `release/config.cjs` |
 | The same check locally | `bin/factorio-mod-check` |
 
@@ -72,6 +73,10 @@ What it runs, in order; every step runs, and the job fails if any of them fails:
    handlers, callbacks) are not checked, nor data stage and test code: the top-level `data*.lua` and `settings*.lua`,
    `prototypes/`, `tests/`, `test/` and `spec/`. Without git or a base the check is skipped with a note; a push run
    (no pull request) has no base after a shallow checkout.
+8. [`lua/check-portal-text.py`](lua/check-portal-text.py): when `tools/portal/details.json` exists, checks
+   `tools/portal/description.md` and `info.json.description` for semicolons, English em dashes and version numbers.
+   Markdown code and link destinations are ignored, while image captions are checked as text. In the portal description,
+   versions are allowed in a `## Coming from …` section.
 9. [`lua/check-archive.py`](lua/check-archive.py): checks the files `git archive` puts in the release zip, excluding
    `changes/` and `release-notes.txt` as the release action does. It fails on `.py`, `.sh`, `.exe`, `.bat` and `.ps1`
    files, which the mod portal refuses, or when `info.json` is missing from the archive root.
@@ -343,6 +348,75 @@ checkout. A caller's `@v1` pin therefore fixes both the workflow and the action 
 Preview comments also include an informational digest of changed dependencies, startup settings, migrations, event
 handlers and removed Lua files. It warns when storage changes have no migration or `on_configuration_changed` handler.
 
+## Portal page
+
+The portal page uses `info.json` for `title`, `description` (the portal summary) and `homepage`. Add
+`tools/portal/description.md` for the page description and `tools/portal/details.json` for the remaining fields:
+
+```json
+{
+  "category": "content",
+  "tags": ["fluids", "manufacturing", "planets"],
+  "license": "default_gnugplv3",
+  "source_url": "https://github.com/GreenTech-Solutions/example-mod"
+}
+```
+
+Check the fields without sending a request, then compare with the live page:
+
+```bash
+env -u FACTORIO_TOKEN python3 -I portal/details.py . --dry-run
+env -u FACTORIO_TOKEN python3 -I portal/details.py . --if-changed
+```
+
+Use the composite action on pushes that change the page inputs and after a release:
+
+```yaml
+# .github/workflows/portal.yml
+name: Portal details
+on:
+  push:
+    branches: [main]
+    paths: ['info.json', 'tools/portal/**']
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Send the details even when the portal page already matches
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  portal:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: portal
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: GreenTech-Solutions/factorio-mod-tools/portal@v1
+        with:
+          mode: ${{ inputs.force && 'force' || 'if-changed' }}
+          factorio-token: ${{ secrets.FACTORIO_TOKEN }}
+```
+
+In the `release` job, after the release action, update the page only when the release created a tag on `HEAD`:
+
+```yaml
+      - name: Find the release tag
+        id: tag
+        continue-on-error: true
+        run: |
+          git fetch --tags
+          echo "tag=$(git tag --points-at HEAD --list 'v*' | head -n 1)" >> "$GITHUB_OUTPUT"
+      - name: Update the portal page after a release
+        if: steps.tag.outputs.tag != ''
+        continue-on-error: true
+        uses: GreenTech-Solutions/factorio-mod-tools/portal@v1
+        with:
+          factorio-token: ${{ secrets.FACTORIO_TOKEN }}
+```
+
 ## Locally
 
 ```bash
@@ -361,11 +435,11 @@ Mods use the `v1` tag, which moves to the latest `v1.x.y`. A change that can mak
 a new API version) goes into a new minor version with a line in the release notes; a change of the inputs or of what the
 mod has to provide gets `v2`. `.github/workflows/self-test.yml` runs the check on `test/good-mod` (must pass) and
 `test/bad-mod` (must fail), checks that the asset check alone catches the wrong sound path in `test/bad-mod`, runs
-`test/files-check-test.sh` (the missing-files check on the fixtures in `test/files-check`), and loads the release config
-with all its plugins.
+`test/portal-test.sh` and `test/files-check-test.sh` (the missing-files check on the fixtures in `test/files-check`),
+and loads the release config with all its plugins.
 
 Releases are made by release-please (`.github/workflows/release.yml`): a push to `master` with a `feat`, `fix`, `perf`,
 `refactor` or `revert` commit opens a release PR (`!` makes a new major). Merging it tags `vX.Y.Z`, and the workflow moves
 `v1` and `v1.Y` onto it; these two tags get no GitHub Release. Tags are not set by hand. A push that changes the tooling
-(`action.yml`, `.github/workflows/notes.yml`, `lua/`, `load/`, `release/`, `publish/`, `bin/`, `package.json`) without a releasable commit fails. With a `PAT_TOKEN`
+(`action.yml`, `.github/workflows/notes.yml`, `lua/`, `load/`, `notes/`, `portal/`, `release/`, `bin/`, `package.json`) without a releasable commit fails. With a `PAT_TOKEN`
 secret the release PR runs the self-test; with the default token it does not.

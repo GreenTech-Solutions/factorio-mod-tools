@@ -1,0 +1,48 @@
+name: Set Factorio mod portal page
+description: Publish a mod's page from info.json and tools/portal files
+inputs:
+  path:
+    description: Path to the mod directory
+    required: false
+    default: .
+  mode:
+    description: if-changed or force
+    required: false
+    default: if-changed
+  factorio-token:
+    description: Mod portal API token
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Check that this is the latest commit
+      id: freshness
+      shell: bash
+      env:
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        MOD_PORTAL_MODE: ${{ inputs.mode }}
+      run: |
+        if [[ "$MOD_PORTAL_MODE" != if-changed && "$MOD_PORTAL_MODE" != force ]]; then
+          echo "::error::mode must be if-changed or force"
+          exit 1
+        fi
+        git fetch --depth=1 origin "refs/heads/$DEFAULT_BRANCH"
+        if [[ "$(git rev-parse HEAD)" != "$(git rev-parse FETCH_HEAD)" ]]; then
+          echo "::notice::a newer commit publishes the page"
+          echo "run=false" >> "$GITHUB_OUTPUT"
+        else
+          echo "run=true" >> "$GITHUB_OUTPUT"
+        fi
+    - name: Set the portal page
+      if: steps.freshness.outputs.run == 'true'
+      shell: bash
+      env:
+        MOD_PATH: ${{ inputs.path }}
+        MOD_PORTAL_MODE: ${{ inputs.mode }}
+        FACTORIO_TOKEN: ${{ inputs.factorio-token }}
+      run: |
+        args=()
+        if [[ "$MOD_PORTAL_MODE" == if-changed ]]; then
+          args+=(--if-changed)
+        fi
+        python3 -I "$GITHUB_ACTION_PATH/details.py" "$GITHUB_WORKSPACE/$MOD_PATH" "${args[@]}"

@@ -1,0 +1,9 @@
+{
+  "title": "Portal Fixture",
+  "summary": "A fixture summary for portal tests.",
+  "description": "## What it does\n\nA small fixture for testing portal page publishing.\n",
+  "category": "content",
+  "tags": ["fluids", "manufacturing"],
+  "homepage": "https://example.com/fixture",
+  "source_url": "https://github.com/GreenTech-Solutions/portal-fixture"
+}
