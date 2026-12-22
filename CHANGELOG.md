@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.12.1](https://github.com/GreenTech-Solutions/factorio-mod-tools/compare/v1.12.0...v1.12.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **notes:** recognize every Markdown form of a save-changes heading ([8650a6b](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/8650a6b5362581b576465436ef2f53ba9e28cdf0))
+* **notes:** recognize every Markdown form of a save-changes heading and fail digest.py on wrong arguments ([303fa4e](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/303fa4eba2f399078440d2cb38ee081359b658cd))
+
 ## [1.12.0](https://github.com/GreenTech-Solutions/factorio-mod-tools/compare/v1.11.3...v1.12.0) (2026-12-18)
 
 
