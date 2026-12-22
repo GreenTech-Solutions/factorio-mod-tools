@@ -214,6 +214,7 @@ jobs:
           #   some-portal-mod
           #   another-portal-mod
           # settings: '{"my-mod-startup-setting": true}'
+          # without-quality: warn
           # log-required: |
           #   my-mod: (\d+) of \1 changes applied
           # log-forbidden: |
@@ -228,6 +229,13 @@ Set the repository or organization variable `FACTORIO_USERNAME` to the account n
 `FACTORIO_PLAYER_TOKEN` secret to that player's token (not the portal API key used to publish releases). A fork pull
 request without secrets is skipped with a notice. `settings` is a JSON object from startup-setting names to boolean,
 number or string values; it may also wrap those entries in a `startup` object.
+
+`without-quality` accepts `warn` (the default), `error` or `off`. On Factorio 2.1 and newer, the action runs one last
+headless load with the built-in `quality` mod disabled, after the regular new-map and save runs and their file checks.
+Factorio 2.0 requires `quality` for `space-age`, so that version is skipped. This catches forks whose required
+dependencies assume that Space Age's recommended `quality` mod is enabled. A mod that requires `quality` is reported
+as skipped, and the game is not started for that check. A failed load warns and keeps the job green with `warn` and
+fails the job with `error`. `off` skips this additional load.
 
 ## Release
 

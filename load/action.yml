@@ -28,6 +28,10 @@ inputs:
   settings:
     description: Optional JSON object of startup settings
     required: false
+  without-quality:
+    description: Try loading the mod with the quality mod disabled (warn, error, or off)
+    required: false
+    default: warn
   log-required:
     description: Optional regular expressions, one per line, that every Factorio log must match
     required: false
@@ -103,6 +107,7 @@ runs:
         FACTORIO_TICKS: ${{ inputs.ticks }}
         FACTORIO_SAVES: ${{ inputs.saves }}
         FACTORIO_SETTINGS: ${{ inputs.settings }}
+        FACTORIO_WITHOUT_QUALITY: ${{ inputs.without-quality }}
         FACTORIO_LOG_REQUIRED: ${{ inputs.log-required }}
         FACTORIO_LOG_FORBIDDEN: ${{ inputs.log-forbidden }}
         FACTORIO_USERNAME: ${{ inputs.factorio-username }}
