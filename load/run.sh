@@ -15,6 +15,10 @@ saves="${FACTORIO_SAVES:-}"
 settings="${FACTORIO_SETTINGS:-}"
 log_required="${FACTORIO_LOG_REQUIRED:-}"
 log_forbidden="${FACTORIO_LOG_FORBIDDEN:-}"
+without_quality="${FACTORIO_WITHOUT_QUALITY:-warn}"
+case_mods_dir=""
+quality_case=false
+quality_error_line=""
 
 fail() {
   echo "error: $*" >&2
@@ -27,6 +31,11 @@ fail() {
   fi
   exit 1
 }
+
+case "$without_quality" in
+  warn|error|off) ;;
+  *) fail "without-quality must be warn, error, or off" ;;
+esac
 
 [[ "$ticks" =~ ^[0-9]+$ ]] && [ "$ticks" -gt 0 ] || fail "ticks must be a positive integer"
 [ -d "$mod_path" ] || fail "mod path does not exist"
@@ -60,6 +69,7 @@ echo "Factorio $game"
 mods_dir="$work_dir/mods"
 py mods.py assemble --lock "$mods_lock" --cache "$mods_cache" --mod-path "$mod_path" --out "$mods_dir" \
   || fail "could not assemble the mod directory"
+case_mods_dir="$mods_dir"
 if [ -n "$settings" ]; then
   py mod_settings.py write "$mods_dir/mod-settings.dat" --game "$game" --settings "$settings" \
     || fail "could not write startup settings"
@@ -71,7 +81,7 @@ run_case() {
   mkdir -p "$run_dir/config" || fail "cannot create the Factorio run directory"
   printf '[path]\nread-data=__PATH__executable__/../../data\nwrite-data=%s\n[other]\nenable-new-mods=false\n' "$run_dir" > "$run_dir/config.ini"
   echo "Running $name"
-  if timeout --signal=TERM 1500 "$factorio_bin" -c "$run_dir/config.ini" --mod-directory "$mods_dir" "$@" \
+  if timeout --signal=TERM 1500 "$factorio_bin" -c "$run_dir/config.ini" --mod-directory "$case_mods_dir" "$@" \
     < /dev/null > "$output" 2>&1; then
     if [ -n "$log_required" ] || [ -n "$log_forbidden" ]; then
       if check_output="$(py log_check.py --log "$log" --required "$log_required" --forbidden "$log_forbidden" 2>&1)"; then
@@ -102,6 +112,11 @@ run_case() {
   fi
   error_line="$(awk '/ Error |Failed to load|Error:/ { print; exit }' "$log" "$output" 2>/dev/null | cut -c1-900)"
   [ -n "$error_line" ] || error_line="$(tail -n 20 "$output" 2>/dev/null | cut -c1-900)"
+  if [ "$quality_case" = true ]; then
+    quality_error_line="$(printf '%s\n' "$error_line" | awk 'NF { print; exit }')"
+    [ -n "$quality_error_line" ] || quality_error_line="$name exited with code $code"
+    return 1
+  fi
   echo "::error title=Factorio load failed::${name} exited with code $code"
   if [ -n "$error_line" ]; then
     printf '%s\n' "$error_line" >&2
@@ -241,6 +256,84 @@ if [ -n "$saves" ]; then
     run_case "save $save_name" "$save_dir" --benchmark "$save" \
       --benchmark-ticks "$ticks" --benchmark-runs 1 || exit $?
   done
+fi
+
+if [ "$without_quality" != off ]; then
+  IFS=. read -r game_major game_minor _ <<< "$game"
+  if [ "$game_major" -lt 2 ] || { [ "$game_major" -eq 2 ] && [ "$game_minor" -lt 1 ]; }; then
+    quality_result="skipped without quality: Factorio $game"
+    echo "$quality_result"
+    if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+      printf '%s\n' "$quality_result" >> "$GITHUB_STEP_SUMMARY"
+    fi
+  else
+    quality_check=""
+    if quality_check="$(py mods.py needs-quality --lock "$mods_lock" --cache "$mods_cache" --mod-path "$mod_path" 2>&1)"; then
+      if [ -n "$quality_check" ]; then
+        quality_names="${quality_check//$'\n'/, }"
+        quality_result="skipped without quality: required by $quality_names"
+        echo "$quality_result"
+        if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+          printf '%s\n' "$quality_result" >> "$GITHUB_STEP_SUMMARY"
+        fi
+      else
+        quality_mods_dir="$work_dir/mods-without-quality"
+        quality_run_dir="$work_dir/without-quality"
+        if ! py mods.py assemble --lock "$mods_lock" --cache "$mods_cache" --mod-path "$mod_path" \
+          --out "$quality_mods_dir" --without-quality; then
+          quality_error_line="could not assemble mod directory without quality"
+        elif [ -n "$settings" ] && ! py mod_settings.py write "$quality_mods_dir/mod-settings.dat" --game "$game" --settings "$settings"; then
+          quality_error_line="could not write startup settings without quality"
+        else
+          mkdir -p "$quality_run_dir" || quality_error_line="cannot create the run directory without quality"
+          if [ -z "$quality_error_line" ]; then
+            old_log_required="$log_required" old_log_forbidden="$log_forbidden"
+            log_required="" log_forbidden=""
+            case_mods_dir="$quality_mods_dir"
+            quality_case=true
+            if ! run_case "without quality create" "$quality_run_dir" --create "$quality_run_dir/map.zip"; then
+              :
+            elif [ ! -s "$quality_run_dir/map.zip" ]; then
+              quality_error_line="Factorio did not create a map archive without quality"
+            elif ! run_case "without quality benchmark" "$quality_run_dir" --benchmark "$quality_run_dir/map.zip" \
+              --benchmark-ticks "$ticks" --benchmark-runs 1; then
+              :
+            fi
+            quality_case=false
+            case_mods_dir="$mods_dir"
+            log_required="$old_log_required" log_forbidden="$old_log_forbidden"
+          fi
+        fi
+        if [ -n "$quality_error_line" ]; then
+          first_line="${quality_error_line%%$'\n'*}"
+          if [ "$without_quality" = error ]; then
+            echo "::error title=Factorio load without quality::$first_line"
+          else
+            echo "::warning title=Factorio load without quality::$first_line"
+          fi
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            printf 'without quality | FAILED: %s\n' "$first_line" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ "$without_quality" = error ]; then
+            exit 1
+          fi
+        fi
+      fi
+    else
+      quality_error_line="the check without quality could not be prepared"
+      if [ "$without_quality" = error ]; then
+        echo "::error title=Factorio load without quality::$quality_error_line"
+      else
+        echo "::warning title=Factorio load without quality::$quality_error_line"
+      fi
+      if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+        printf '%s\n' "$quality_error_line" >> "$GITHUB_STEP_SUMMARY"
+      fi
+      if [ "$without_quality" = error ]; then
+        exit 1
+      fi
+    fi
+  fi
 fi
 
 echo "Loaded $mod_path in Factorio $game"

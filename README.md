@@ -73,11 +73,18 @@ What it runs, in order; every step runs, and the job fails if any of them fails:
    handlers, callbacks) are not checked, nor data stage and test code: the top-level `data*.lua` and `settings*.lua`,
    `prototypes/`, `tests/`, `test/` and `spec/`. Without git or a base the check is skipped with a note; a push run
    (no pull request) has no base after a shallow checkout.
-8. [`lua/check-portal-text.py`](lua/check-portal-text.py): when `tools/portal/details.json` exists, checks
+8. [`lua/check-control-state.py`](lua/check-control-state.py): warns about `storage` and `settings.global` at file
+   top level and writes to `storage` in inline `on_load` handlers. It reads the Lua 5.2 `luac -l` listing, so local
+   variables with those names do not count. It skips hidden folders and `migrations/`, `tests/`, `test/`, `spec/`,
+   `tools/`, `examples/`, `node_modules/` and `.git/`. Named `on_load` handlers, handlers with `function` on the next
+   line, writes from nested functions or through values obtained by iterating storage (for example, `for _, v in
+   pairs(storage.items) do v.x = 1 end`), `table.insert(storage.x, ...)` and conditional event registrations still need
+   review. Warnings do not fail the check.
+9. [`lua/check-portal-text.py`](lua/check-portal-text.py): when `tools/portal/details.json` exists, checks
    `tools/portal/description.md` and `info.json.description` for semicolons, English em dashes and version numbers.
    Markdown code and link destinations are ignored, while image captions are checked as text. In the portal description,
    versions are allowed in a `## Coming from …` section.
-9. [`lua/check-archive.py`](lua/check-archive.py): checks the files `git archive` puts in the release zip, excluding
+10. [`lua/check-archive.py`](lua/check-archive.py): checks the files `git archive` puts in the release zip, excluding
    `changes/` and `release-notes.txt` as the release action does. It fails on `.py`, `.sh`, `.exe`, `.bat` and `.ps1`
    files, which the mod portal refuses, or when `info.json` is missing from the archive root.
 
@@ -207,6 +214,7 @@ jobs:
           #   some-portal-mod
           #   another-portal-mod
           # settings: '{"my-mod-startup-setting": true}'
+          # without-quality: warn
           # log-required: |
           #   my-mod: (\d+) of \1 changes applied
           # log-forbidden: |
@@ -221,6 +229,13 @@ Set the repository or organization variable `FACTORIO_USERNAME` to the account n
 `FACTORIO_PLAYER_TOKEN` secret to that player's token (not the portal API key used to publish releases). A fork pull
 request without secrets is skipped with a notice. `settings` is a JSON object from startup-setting names to boolean,
 number or string values; it may also wrap those entries in a `startup` object.
+
+`without-quality` accepts `warn` (the default), `error` or `off`. On Factorio 2.1 and newer, the action runs one last
+headless load with the built-in `quality` mod disabled, after the regular new-map and save runs and their file checks.
+Factorio 2.0 requires `quality` for `space-age`, so that version is skipped. This catches forks whose required
+dependencies assume that Space Age's recommended `quality` mod is enabled. A mod that requires `quality` is reported
+as skipped, and the game is not started for that check. A failed load warns and keeps the job green with `warn` and
+fails the job with `error`. `off` skips this additional load.
 
 ## Release
 

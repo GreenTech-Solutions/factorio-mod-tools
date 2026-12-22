@@ -17,7 +17,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Shellcheck
-        run: shellcheck -x lua/*.sh bin/factorio-mod-check load/run.sh test/param-types-test.sh test/archive-test.sh test/mutants-test.sh test/files-check-test.sh test/icons-check-test.sh test/digest-test.sh test/portal-test.sh
+        run: shellcheck -x lua/*.sh bin/factorio-mod-check load/run.sh test/param-types-test.sh test/control-state-test.sh test/archive-test.sh test/mutants-test.sh test/files-check-test.sh test/icons-check-test.sh test/digest-test.sh test/portal-test.sh test/without-quality-test.sh
       - name: Check the good mod
         uses: ./
         with:
@@ -83,6 +83,8 @@ jobs:
         run: test/portal-test.sh
       - name: Self-test of the parameter type check
         run: test/param-types-test.sh
+      - name: Self-test of the control state check
+        run: test/control-state-test.sh
       - name: Self-test of the release archive check
         run: test/archive-test.sh
       - name: Self-test of the running-save digest
@@ -95,6 +97,8 @@ jobs:
         run: test/files-check-test.sh
       - name: Icon sizes check
         run: test/icons-check-test.sh
+      - name: Load without quality self-test
+        run: test/without-quality-test.sh
       - name: Log check
         run: |
           assert_log_check() {

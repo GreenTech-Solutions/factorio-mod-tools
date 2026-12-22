@@ -18,6 +18,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 
 PORTAL = "https://mods.factorio.com"
 RELEASES = "https://factorio.com/api/latest-releases"
@@ -253,10 +254,51 @@ def cmd_assemble(args):
     builtins = ["base"]
     if int(lock["game"].split(".")[0]) >= 2:
         builtins.extend(["space-age", "quality", "elevated-rails", "recycler"])
-    mods = [{"name": name, "enabled": True} for name in builtins + sorted(names)]
+    mods = [{"name": name, "enabled": name != "quality" or not args.without_quality}
+            for name in builtins + sorted(names)]
     with open(os.path.join(args.out, "mod-list.json"), "w") as file:
         json.dump({"mods": mods}, file, indent=1)
     print("mod-list.json: %s and %d portal mods" % (mod_name, len(lock["mods"])))
+    return 0
+
+
+def read_mod_info(path):
+    """Read info.json from a cached mod folder or Factorio mod archive."""
+    if os.path.isdir(path):
+        with open(os.path.join(path, "info.json"), encoding="utf-8") as file:
+            return json.load(file)
+    if zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path) as archive:
+            candidates = [name for name in archive.namelist()
+                          if name.count("/") == 1 and name.endswith("/info.json")]
+            if not candidates:
+                raise ValueError("archive has no info.json")
+            # Factorio archives contain one top-level mod folder.
+            with archive.open(candidates[0]) as file:
+                return json.load(file)
+    raise ValueError("not a mod folder or ZIP archive")
+
+
+def cmd_needs_quality(args):
+    try:
+        lock = read_lock(args.lock)
+        mods = [(args.mod_path, None)]
+        mods.extend((os.path.join(args.cache, entry["file_name"]), entry.get("name")) for entry in lock["mods"])
+        required = []
+        for path, fallback_name in mods:
+            info = read_mod_info(path)
+            if not isinstance(info, dict):
+                raise ValueError("info.json must contain a JSON object: " + path)
+            name = info.get("name") or fallback_name
+            if not name:
+                raise ValueError("mod info.json has no name: " + path)
+            if any(prefix in (None, "~") and dependency == "quality"
+                   for prefix, dependency, _, _ in dependencies_of(info)):
+                required.append(name)
+    except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError, zipfile.BadZipFile) as error:
+        sys.stderr.write("error: could not check quality dependencies: %s\n" % error)
+        return 1
+    print("\n".join(required))
     return 0
 
 
@@ -284,7 +326,13 @@ def main():
     assemble.add_argument("--cache", required=True)
     assemble.add_argument("--mod-path", required=True)
     assemble.add_argument("--out", required=True)
+    assemble.add_argument("--without-quality", action="store_true")
     assemble.set_defaults(run=cmd_assemble)
+    needs_quality = sub.add_parser("needs-quality")
+    needs_quality.add_argument("--lock", required=True)
+    needs_quality.add_argument("--cache", required=True)
+    needs_quality.add_argument("--mod-path", required=True)
+    needs_quality.set_defaults(run=cmd_needs_quality)
     args = parser.parse_args()
     sys.exit(args.run(args))
 
