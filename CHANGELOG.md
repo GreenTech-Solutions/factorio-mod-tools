@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.13.0](https://github.com/GreenTech-Solutions/factorio-mod-tools/compare/v1.12.1...v1.13.0) (2026-12-22)
+
+
+### Features
+
+* **check:** the portal text and in-game description have no semicolons, English dashes or version numbers ([3aa3f41](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/3aa3f41dc1d3dc5ace3fa2514555adbb634a78d9))
+* **portal:** set the mod portal page from the repository and check its text ([aba777d](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/aba777d9b594158a0089db9b5b7bdc6b9cf95152))
+* **portal:** shared script and action set the mod portal page from info.json and tools/portal ([8b8be4c](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/8b8be4c856a8f5dcaf053fe6a7b84d9544e78144))
+
 ## [1.12.1](https://github.com/GreenTech-Solutions/factorio-mod-tools/compare/v1.12.0...v1.12.1) (2026-12-22)
 
 
