@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.14.0](https://github.com/GreenTech-Solutions/factorio-mod-tools/compare/v1.13.0...v1.14.0) (2026-12-22)
+
+
+### Features
+
+* **load:** try the mod without the quality mod ([897e75f](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/897e75ff58ba67b0b439f679c43f6f17a97153bf))
+* **lua:** warn about storage and settings.global outside events ([ce47e04](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/ce47e0483a494f9ad61a5538915ccd8e96edcfff))
+* warn about control-stage storage mistakes and try the mod without quality ([35118bf](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/35118bf3982443de20d655c4268a68c9f135469d))
+
 ## [1.13.0](https://github.com/GreenTech-Solutions/factorio-mod-tools/compare/v1.12.1...v1.13.0) (2026-12-22)
 
 
