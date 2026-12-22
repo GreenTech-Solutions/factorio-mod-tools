@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.15.0](https://github.com/GreenTech-Solutions/factorio-mod-tools/compare/v1.14.0...v1.15.0) (2026-12-22)
+
+
+### Features
+
+* **lua:** report prototype fields removed in Factorio 2.1 and likely misspellings ([85fb961](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/85fb961f444a58703c49308471fee817f0536c6d))
+* **lua:** report prototype fields removed in Factorio 2.1 and likely misspellings ([9205074](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/9205074fe24db4d6f629fcfd0a418cd925a83a45))
+
 ## [1.14.0](https://github.com/GreenTech-Solutions/factorio-mod-tools/compare/v1.13.0...v1.14.0) (2026-12-22)
 
 
