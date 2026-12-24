@@ -14,9 +14,11 @@
 #   9. control state: storage and settings.global are not accessed at file top level; on_load does not write storage
 #      (lua/check-control-state.py). Warnings only; conditional event registration still needs review
 #   10. portal description fields use the allowed punctuation and version format (lua/check-portal-text.py)
-#   11. the files git archive puts into the release zip: no scripts the mod portal refuses, info.json at the top
+#   11. the Russian locale keeps the parameters, tags and trailing spaces of the English one (lua/check-locale.py).
+#       Missing and extra keys are warnings
+#   12. the files git archive puts into the release zip: no scripts the mod portal refuses, info.json at the top
 #       (lua/check-archive.py)
-#   12. only with --mutants: one mutant on each changed line of a Lua module, run against the tests/lua/test_*.lua that
+#   13. only with --mutants: one mutant on each changed line of a Lua module, run against the tests/lua/test_*.lua that
 #      load it (lua/check-mutants.py). A mutant the tests pass is a warning, with --mutants=strict an error
 #   lua/check.sh [--mutants|--mutants=strict] [mod directory]    default: the current directory
 set -uo pipefail
@@ -115,6 +117,8 @@ python3 "$here/check-prototype-fields.py" . "$library" || status=1
 python3 "$here/check-control-state.py" . || status=1
 
 python3 -I "$here/check-portal-text.py" . || status=1
+
+python3 -I "$here/check-locale.py" . || status=1
 
 python3 "$here/check-archive.py" . || status=1
 
