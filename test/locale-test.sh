@@ -77,7 +77,19 @@ expect 1 '__ALT_CONTROL__1__open-factoriopedia__ is missing'
 
 reset_case
 pair $'[entity-description]\nradar=__ENTITY__radar__' $'[entity-description]\nradar=Радар'
-expect 1 '__ENTITY__radar__ is missing'
+expect 0 '0 error(s), 1 warning(s)'
+expect 0 '__ENTITY__radar__ is written as plain text'
+
+reset_case
+for i in $(seq 1 12); do
+  if [ "$i" -eq 1 ]; then printf '[entity-name]\n'; fi
+  printf 'radar%d=__ENTITY__radar__\n' "$i"
+done > "$repo/locale/en/base.cfg"
+printf '[entity-name]\n' > "$repo/locale/ru/base.cfg"
+for i in $(seq 1 12); do printf 'radar%d=Радар\n' "$i"; done >> "$repo/locale/ru/base.cfg"
+expect 0 '12 warning(s)'
+count_text 10 'is written as plain text'
+expect 0 '... and 2 more names written as plain text'
 
 reset_case
 pair $'[item-description]\nore=[item=iron-plate]' $'[item-description]\nore=Железная плита'
@@ -106,7 +118,8 @@ pair $'[entity-description]\ntank=Emission: ' $'[entity-description]\ntank=Вы�
 expect 1 'the space after the colon is missing'
 
 reset_case
-for i in $(seq 1 12); do printf '[item-name]\nen%d=English %d\n' "$i" "$i"; done > "$repo/locale/en/base.cfg"
+printf '[item-name]\n' > "$repo/locale/en/base.cfg"
+for i in $(seq 1 12); do printf 'en%d=English %d\n' "$i" "$i"; done >> "$repo/locale/en/base.cfg"
 : > "$repo/locale/ru/base.cfg"
 expect 0 '12 warning(s)'
 count_text 10 'has no Russian text'
@@ -114,7 +127,8 @@ expect 0 '... and 2 more keys without Russian text'
 
 reset_case
 : > "$repo/locale/en/base.cfg"
-for i in $(seq 1 12); do printf '[item-name]\nru%d=Russian %d\n' "$i" "$i"; done > "$repo/locale/ru/base.cfg"
+printf '[item-name]\n' > "$repo/locale/ru/base.cfg"
+for i in $(seq 1 12); do printf 'ru%d=Russian %d\n' "$i" "$i"; done >> "$repo/locale/ru/base.cfg"
 expect 0 '12 warning(s)'
 count_text 10 'is not in locale/en'
 expect 0 '... and 2 more keys not in locale/en'
@@ -129,7 +143,7 @@ expect 1 '__1__ is missing'
 
 reset_case
 pair $'[item-name]\nforge=__1__' $'[item-name]\nforge=без параметра\nforge=__1__ Кузня'
-expect 0 '0 error(s), 0 warning(s)'
+expect 1 '[item-name] forge is repeated in the file'
 
 reset_case
 pair $'[entity-description]\nitems=__ENTITY__radar____ITEM__plate__' $'[entity-description]\nitems=__ENTITY__radar__ и __ITEM__plate__'
@@ -173,6 +187,104 @@ expect 0 '0 error(s), 0 warning(s)'
 reset_case
 pair $'[item-description]\nbuild=__ALT_CONTROL__1__build____ITEM__plate__' \
      $'[item-description]\nbuild=__ALT_CONTROL__1__build__ и __ITEM__plate__'
+expect 0 '0 error(s)'
+
+reset_case
+pair $'[item-name]\ncable=Copper cable from copper ore' $'[item-name]\ncable=__ITEM__copper-cable__'
+expect 0 '0 error(s)'
+reset_case
+pair $'[entity-name]\nforge=Forge' $'[entity-name]\nforge=__CONTROL_LEFT_CLICK__ Кузня'
+expect 0 '0 error(s)'
+reset_case
+pair $'[entity-name]\nforge=Forge' $'[entity-name]\nforge=__2__ Кузня'
+expect 1 '__2__ is not in the English text'
+
+reset_case
+pair $'[item-name]\nplate=Iron plate' $'[item-name]\nplate='
+expect 1 'the Russian text is empty'
+pair $'[item-name]\nplate=__1__' $'[item-name]\nplate='
+expect 1 '1 error(s), 0 warning(s)'
+pair $'[item-name]\nplate=' $'[item-name]\nplate='
+expect 0 '0 error(s), 0 warning(s)'
+
+reset_case
+pair $'[controls]\npress=Press __CONTROL__build__' $'[controls]\npress=Нажмите'
+expect 1 '__CONTROL__build__ is missing'
+pair $'[item-name]\nday=__plural_for_parameter__1__{1=One day|rest=Several days}__' $'[item-name]\nday=__1__ дн.'
+expect 0 '0 error(s), 0 warning(s)'
+pair $'[item-name]\nday=__plural_for_parameter__1__{1=One day|rest=Several days}__' $'[item-name]\nday=__2__ дн.'
+expect 1 '__2__ is not in the English text'
+
+reset_case
+printf '\t[item-name]\n\tplate=__1__\n' > "$repo/locale/en/base.cfg"
+printf '[item-name]\nplate=__1__\n' > "$repo/locale/ru/base.cfg"
+expect 0 '0 error(s), 0 warning(s)'
+printf '[item-name]\nplate=__1__\n' > "$repo/locale/en/base.cfg"
+printf '[item-name]\nplate =__1__\n' > "$repo/locale/ru/base.cfg"
+expect 0 '0 error(s), 2 warning(s)'
+pair $'[item-name]\nplate=Iron plate' $'[item-name]\nplate=Железная плита'
+printf '  ; old=__1__\n[item-name]\nplate=Iron plate\n' > "$repo/locale/en/base.cfg"
+expect 0 '0 error(s), 0 warning(s)'
+
+reset_case
+pair $'[item-name]\nplate=Iron plate' $'[item-name]\nplate=Железная плита'
+mkdir "$repo/locale/ru/dir.cfg"
+expect 0 '0 error(s), 0 warning(s)'
+
+reset_case
+pair $'[item-name]\nplate=Iron plate\nnot-a-key' $'[item-name]\nplate=Железная плита\nnot-a-key'
+expect 1 'locale/ru/base.cfg:3: error: no "=" in the line'
+
+reset_case
+pair $'[item-name]\nplate=Iron plate\n[item-name]\nother=Other' $'[item-name]\nplate=Железная плита'
+expect 1 'section [item-name] is repeated in the file'
+pair $'[item-name]\nplate=Iron plate' $'[item-name]\nplate=Железная плита\n[item-name]\nother=Other'
+expect 1 'section [item-name] is repeated in the file'
+
+reset_case
+pair $'[item-name]\nplate=Iron plate\nplate=Other' $'[item-name]\nplate=Железная плита'
+expect 1 '[item-name] plate is repeated in the file'
+
+reset_case
+printf '[item-name]\nplate=__1__\n' > "$repo/locale/en/a.cfg"
+printf '[item-name]\nplate=Last\n' > "$repo/locale/en/b.cfg"
+printf '[item-name]\nplate=Последняя\n' > "$repo/locale/ru/base.cfg"
+expect 0 '0 error(s), 0 warning(s)'
+printf '[item-name]\nplate=Last\n' > "$repo/locale/en/a.cfg"
+printf '[item-name]\nplate=__1__\n' > "$repo/locale/en/b.cfg"
+expect 1 '__1__ is missing'
+
+reset_case
+pair $'[item-description]\ntank=[font=default-bold]Tank[/font]' $'[item-description]\ntank=[font=default-bold]Танк'
+expect 1 '[/font] is missing'
+pair $'[item-description]\ntank=[color=red]Tank[.color]' $'[item-description]\ntank=[color=red]Танк'
+expect 1 '[.color] is missing'
+pair $'[item-name]\ntank=Tank ' $'[item-name]\ntank=Танк'
+expect 0 '0 error(s), 0 warning(s)'
+pair $'[item-name]\nforge=Forge' $'[item-name]\nforge=__10__ Кузня'
+expect 1 '__10__ is not in the English text'
+
+reset_case
+printf '[item-name]\nfirst=__1__\nsecond=__1__\n' > "$repo/locale/en/base.cfg"
+printf '[item-name]\nfirst=Первый\nsecond=Второй\n' > "$repo/locale/ru/base.cfg"
+output="$(python3 -I "$check" "$repo" 2>&1 || true)"
+first_line="$(printf '%s\n' "$output" | grep -n 'base.cfg:2:' | cut -d: -f1)"
+second_line="$(printf '%s\n' "$output" | grep -n 'base.cfg:3:' | cut -d: -f1)"
+if [ -z "$first_line" ] || [ -z "$second_line" ] || [ "$first_line" -ge "$second_line" ]; then
+  echo "::error::locale errors are not sorted by source line"
+  printf '%s\n' "$output"
+  exit 1
+fi
+
+reset_case
+rm -rf "$repo/locale/en"
+printf '[item-name]\nplate=Plate\n' > "$repo/locale/ru/base.cfg"
+expect 0 'locale: no locale/en, skipped'
+
+reset_case
+pair $'[item-description]\nrequire=Requires [space-age]' $'[item-description]\nrequire=Требуется дополнение'
+expect 1 '[space-age] is missing'
+pair $'[item-description]\nmode=Mode [off]' $'[item-description]\nmode=Режим [выкл]'
 expect 0 '0 error(s)'
 
 echo 'locale self-test: ok'

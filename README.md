@@ -90,9 +90,10 @@ What it runs, in order; every step runs, and the job fails if any of them fails:
    `tools/portal/description.md` and `info.json.description` for semicolons, English em dashes and version numbers.
    Markdown code and link destinations are ignored, while image captions are checked as text. In the portal description,
    versions are allowed in a `## Coming from …` section.
-11. [`lua/check-locale.py`](lua/check-locale.py): checks the Russian locale against the English one. Missing or extra
-   parameters, missing tags and a missing trailing space after a colon are errors. Missing and extra keys are warnings
-   because a mod may translate texts from other mods.
+11. [`lua/check-locale.py`](lua/check-locale.py): checks the Russian locale against the English one. Lost parameters,
+   control substitutions and tags, extra `__N__` parameters, empty texts, a lost space after a trailing colon and files
+   the game cannot load are errors. Names written as plain text instead of `__ENTITY__name__` are warnings, and so are
+   missing and extra keys because a mod may translate texts from other mods.
 12. [`lua/check-archive.py`](lua/check-archive.py): checks the files `git archive` puts in the release zip, excluding
    `changes/` and `release-notes.txt` as the release action does. It fails on `.py`, `.sh`, `.exe`, `.bat` and `.ps1`
    files, which the mod portal refuses, or when `info.json` is missing from the archive root.
