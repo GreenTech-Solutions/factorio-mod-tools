@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.16.0](https://github.com/GreenTech-Solutions/factorio-mod-tools/compare/v1.15.0...v1.16.0) (2026-12-25)
+
+
+### Features
+
+* **lua:** compare the Russian locale with the English one ([6538fb6](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/6538fb6a6ae64236012c0742470b247cccbd9490))
+* **lua:** compare the Russian locale with the English one ([3b1110c](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/3b1110c8a325117b92899967c2f490ce25cc7b4d))
+* **lua:** report Russian locale files the game cannot load and empty texts ([b7a26ed](https://github.com/GreenTech-Solutions/factorio-mod-tools/commit/b7a26ed3a42c1f63a86d5858247c7ade3e088db9))
+
 ## [1.15.0](https://github.com/GreenTech-Solutions/factorio-mod-tools/compare/v1.14.0...v1.15.0) (2026-12-22)
 
 
