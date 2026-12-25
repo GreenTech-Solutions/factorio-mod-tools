@@ -1,5 +1,5 @@
 name: Factorio mod check
-description: Lua 5.2 syntax, luacheck, emmylua_check against the Factorio API, typed parameters of new functions, the changelog.txt format, info.json, the sound and image paths, the files of the release zip and, on request, mutants of the changed lines of a Factorio mod
+description: Lua 5.2 syntax, luacheck, emmylua_check against the Factorio API, typed parameters of new functions, the changelog.txt format, info.json, the sound and image paths, the Russian locale against the English one, the files of the release zip and, on request, mutants of the changed lines of a Factorio mod
 inputs:
   path:
     description: Mod directory, relative to the workspace

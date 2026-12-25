@@ -4,7 +4,7 @@ Check and release tooling shared by the GreenTech-Solutions Factorio mods, so ea
 
 | What | Where |
 | --- | --- |
-| Check: Lua 5.2 syntax, luacheck, `emmylua_check` against the Factorio API, `changelog.txt` format, `info.json`, sound and image paths, typed parameters of new functions, portal text, release archive contents, on request mutants of the changed lines | `action.yml`, `lua/` |
+| Check: Lua 5.2 syntax, luacheck, `emmylua_check` against the Factorio API, `changelog.txt` format, `info.json`, sound and image paths, typed parameters of new functions, portal text, the Russian locale against the English one, release archive contents, on request mutants of the changed lines | `action.yml`, `lua/` |
 | Load a mod and its portal dependencies in headless Factorio | `load/action.yml`, `load/` |
 | Set a mod portal page from `info.json` and `tools/portal/` | `portal/action.yml`, `portal/details.py` |
 | Release: semantic-release with semantic-release-factorio (version, `changelog.txt`, `info.json`, mod portal upload, GitHub release) | `release/action.yml`, `release/config.cjs` |
@@ -90,7 +90,11 @@ What it runs, in order; every step runs, and the job fails if any of them fails:
    `tools/portal/description.md` and `info.json.description` for semicolons, English em dashes and version numbers.
    Markdown code and link destinations are ignored, while image captions are checked as text. In the portal description,
    versions are allowed in a `## Coming from …` section.
-11. [`lua/check-archive.py`](lua/check-archive.py): checks the files `git archive` puts in the release zip, excluding
+11. [`lua/check-locale.py`](lua/check-locale.py): checks the Russian locale against the English one. Lost parameters,
+   control substitutions and tags, extra `__N__` parameters, empty texts, a lost space after a trailing colon and files
+   the game cannot load are errors. Names written as plain text instead of `__ENTITY__name__` are warnings, and so are
+   missing and extra keys because a mod may translate texts from other mods.
+12. [`lua/check-archive.py`](lua/check-archive.py): checks the files `git archive` puts in the release zip, excluding
    `changes/` and `release-notes.txt` as the release action does. It fails on `.py`, `.sh`, `.exe`, `.bat` and `.ps1`
    files, which the mod portal refuses, or when `info.json` is missing from the archive root.
 
